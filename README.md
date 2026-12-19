@@ -6,7 +6,16 @@ A personal, offline-first knowledge base for organizing **Subjects â†’ Topics â†
 
 ### Option 1: Launch the Web App (Recommended)
 
-Run from this directory:
+First build the React/TypeScript frontend (one-time setup after cloning):
+
+```powershell
+cd frontend
+npm install
+npm run build
+cd ..
+```
+
+Then run from this directory:
 
 ```powershell
 python server.py --open
@@ -53,7 +62,7 @@ python kb.py export --format json
 - **Daily Learning Registration**: Log what you learn each day (including inline creation of subjects, topics, and structured concepts).
 - **View Any Day**: Use the interactive calendar or date picker in **Daily Journal** (or `python kb.py day YYYY-MM-DD`) to review everything learned on a particular day.
 - **Topic Name Search**: Instant search bar (`/` shortcut) and dedicated **Search Topics** view that ranks exact and prefix topic-name matches first, with optional content search across concepts and notes.
-- **Modern React + Tailwind UI (`frontend/`)**: Built with React, Vite, Tailwind CSS, Lucide icons, and GitHub-Flavored Markdown (`react-markdown` + `remark-gfm`). `server.py` automatically serves the compiled bundle from `frontend/dist/`.
+- **Modern React + TypeScript + Tailwind UI (`frontend/`)**: Built with React, TSX, Vite, Tailwind CSS, MUI X `DateCalendar`, Lucide icons, and GitHub-Flavored Markdown (`react-markdown` + `remark-gfm`). `server.py` serves the compiled bundle from `frontend/dist/`.
 
 ## Frontend Development (React + Vite)
 

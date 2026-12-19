@@ -27,17 +27,9 @@ from kb_core import (
     get_external_time_info,
 )
 
-WEB_DIR = Path(__file__).resolve().parent / "web"
 FRONTEND_DIST_DIR = Path(__file__).resolve().parent / "frontend" / "dist"
 EXPORT_DIR = Path(__file__).resolve().parent / "exports"
 MAX_BODY_BYTES = 2 * 1024 * 1024
-
-
-def resolve_web_dir() -> Path:
-    """Prefer the compiled React bundle when built, falling back to static web/."""
-    if (FRONTEND_DIST_DIR / "index.html").is_file():
-        return FRONTEND_DIST_DIR
-    return WEB_DIR
 
 
 def _parse_int(value: str | None, field: str) -> int | None:
@@ -61,9 +53,9 @@ def _open_local_markdown_file(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
-def create_handler(kb: KnowledgeBase, web_dir: Path | None = None, export_dir: Path = EXPORT_DIR):
+def create_handler(kb: KnowledgeBase, web_dir: Path = FRONTEND_DIST_DIR, export_dir: Path = EXPORT_DIR):
     """Build a request handler class bound to a KnowledgeBase instance."""
-    resolved_web_dir = web_dir or resolve_web_dir()
+    resolved_web_dir = web_dir
 
     class KBRequestHandler(BaseHTTPRequestHandler):
         server_version = "MyKnowledgeBase/1.0"
@@ -133,13 +125,22 @@ def create_handler(kb: KnowledgeBase, web_dir: Path | None = None, export_dir: P
             return parsed
 
         def _serve_static(self, rel_path: str) -> None:
-            target = (resolved_web_dir / rel_path.lstrip("/\\")).resolve()
+            clean_rel = rel_path.lstrip("/\\")
+            target = (resolved_web_dir / clean_rel).resolve()
             try:
                 target.relative_to(resolved_web_dir.resolve())
             except ValueError:
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
                 return
             if not target.is_file():
+                if clean_rel == "index.html":
+                    self._send_json(
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        {
+                            "error": "Frontend bundle not found. Build it with: cd frontend && npm install && npm run build"
+                        },
+                    )
+                    return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "File not found"})
                 return
             content_type, _ = mimetypes.guess_type(str(target))
@@ -638,6 +639,12 @@ def run_server(
     url = f"http://{host}:{actual_port}"
     print(f"My Knowledge Base is running at {url}")
     print(f"Database: {Path(db_path) if db_path else KnowledgeBase().db_path}")
+    if not (FRONTEND_DIST_DIR / "index.html").is_file():
+        print(
+            "Warning: frontend/dist/ is not built yet. "
+            "Run 'cd frontend && npm install && npm run build' (or use 'npm run dev').",
+            file=sys.stderr,
+        )
     print("Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
