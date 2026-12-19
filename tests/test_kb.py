@@ -335,6 +335,11 @@ class KnowledgeBaseAPITests(unittest.TestCase):
         status, _ = self._request("GET", asset_path)
         self.assertEqual(status, 200)
 
+        # Duplicate server bind on same port must fail instead of hijacking port
+        if sys.platform.startswith("win"):
+            with self.assertRaises(OSError):
+                create_server(host="127.0.0.1", port=self.port, db_path=self.db_path)
+
         # Path traversal must be rejected
         status, _ = self._request("GET", "/../kb_core.py")
         self.assertIn(status, (403, 404))

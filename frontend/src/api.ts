@@ -1,26 +1,39 @@
-export const PALETTE = [
-  "#4f46e5",
-  "#0ea5e9",
-  "#10b981",
-  "#f59e0b",
-  "#ec4899",
-  "#8b5cf6",
-  "#ef4444",
-  "#14b8a6",
+export const PALETTE: readonly string[] = [
+  "#2f6b5d",
+  "#5a8f82",
+  "#c89b54",
+  "#9c7a54",
+  "#4b7888",
+  "#6e8b63",
+  "#b87a56",
+  "#657772",
 ];
 
 let apiBase = window.location.protocol === "file:" ? "http://127.0.0.1:8000" : "";
 
-export function apiUrl(path) {
+export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
+  body?: unknown;
+}
+
+export function apiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
   return `${apiBase}${path}`;
 }
 
-export async function api(path, options = {}) {
-  const opts = { ...options };
-  if (opts.body && typeof opts.body !== "string") {
-    opts.headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
-    opts.body = JSON.stringify(opts.body);
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+export async function api<T = unknown>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const { body, headers, ...rest } = options;
+  const opts: RequestInit = { ...rest, headers };
+  if (body !== undefined) {
+    if (typeof body === "string") {
+      opts.body = body;
+    } else {
+      opts.headers = { "Content-Type": "application/json", ...(headers || {}) };
+      opts.body = JSON.stringify(body);
+    }
   }
   let res = await fetch(apiUrl(path), opts);
   const ctype = res.headers.get("Content-Type") || "";
@@ -33,14 +46,14 @@ export async function api(path, options = {}) {
     apiBase = "http://127.0.0.1:8000";
     res = await fetch(apiUrl(path), opts);
   }
-  const data = await res.json().catch(() => ({}));
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
     throw new Error(data.error || `Request failed (${res.status})`);
   }
   return data;
 }
 
-export function formatDisplayDate(isoDate) {
+export function formatDisplayDate(isoDate?: string | null): string {
   if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || "";
   const [y, m, d] = isoDate.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, {
@@ -51,14 +64,14 @@ export function formatDisplayDate(isoDate) {
   });
 }
 
-export function safeUrl(url) {
+export function safeUrl(url?: string | null): string {
   const trimmed = String(url || "").trim();
   if (!trimmed) return "";
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   return "";
 }
 
-export async function copyText(text) {
+export async function copyText(text: string): Promise<void> {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     await navigator.clipboard.writeText(text);
     return;
@@ -71,7 +84,13 @@ export async function copyText(text) {
   ta.remove();
 }
 
-export function defaultStudyTemplate(doc) {
+export interface StudyTemplateDoc {
+  title?: string;
+  explanation?: string;
+  summary?: string;
+}
+
+export function defaultStudyTemplate(doc?: StudyTemplateDoc | null): string {
   const title = doc?.title || "Study Note";
   const summaryLine = doc?.explanation || doc?.summary || "Summarize this concept in your own words.";
   return [

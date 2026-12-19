@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CalendarDays, Menu, Plus, Search } from "lucide-react";
-import { PALETTE, api, apiUrl } from "./api";
+import { PALETTE, api, apiUrl, errorMessage } from "./api";
 import Sidebar from "./components/Sidebar";
 import CommandSearchModal from "./components/CommandSearchModal";
 import DashboardView from "./components/DashboardView";
@@ -19,35 +19,51 @@ import {
   SubjectModal,
   TopicModal,
 } from "./components/Modals";
+import type {
+  ModalState,
+  NavigateFn,
+  NavigateParams,
+  ShowToastFn,
+  StudyKind,
+  StudyMode,
+  Subject,
+  ThemeMode,
+  TimeInfoResponse,
+  ToastItem,
+  Topic,
+  ViewName,
+} from "./types";
 
 export default function App() {
-  const [view, setView] = useState("dashboard");
-  const [selectedSubjectId, setSelectedSubjectId] = useState(null);
-  const [selectedTopicId, setSelectedTopicId] = useState(null);
+  const [view, setView] = useState<ViewName>("dashboard");
+  const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
+  const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
   const [serverToday, setServerToday] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
-  const [studyKind, setStudyKind] = useState("concept");
-  const [studyId, setStudyId] = useState(null);
-  const [studyMode, setStudyMode] = useState("read");
+  const [studyKind, setStudyKind] = useState<StudyKind>("concept");
+  const [studyId, setStudyId] = useState<number | null>(null);
+  const [studyMode, setStudyMode] = useState<StudyMode>("read");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const [subjects, setSubjects] = useState([]);
-  const [allTopics, setAllTopics] = useState([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [allTopics, setAllTopics] = useState<Topic[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
   const [bootError, setBootError] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
-  const [modal, setModal] = useState(null);
-  const [toasts, setToasts] = useState([]);
+  const [modal, setModal] = useState<ModalState>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  const [theme, setTheme] = useState(() => localStorage.getItem("kb_theme") || "light");
+  const [theme, setTheme] = useState<ThemeMode>(() =>
+    localStorage.getItem("kb_theme") === "dark" ? "dark" : "light"
+  );
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     localStorage.setItem("kb_theme", theme);
   }, [theme]);
 
-  const showToast = useCallback((message, isError = false) => {
+  const showToast = useCallback<ShowToastFn>((message, isError = false) => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, message, isError }]);
     setTimeout(() => {
@@ -58,9 +74,9 @@ export default function App() {
   const loadMetadata = useCallback(async () => {
     try {
       const [timeRes, sRes, tRes] = await Promise.all([
-        api("/api/time"),
-        api("/api/subjects"),
-        api("/api/topics"),
+        api<TimeInfoResponse>("/api/time"),
+        api<{ subjects?: Subject[] }>("/api/subjects"),
+        api<{ topics?: Topic[] }>("/api/topics"),
       ]);
       const verifiedToday = timeRes.today || "";
       setServerToday(verifiedToday);
@@ -69,7 +85,7 @@ export default function App() {
       setAllTopics(tRes.topics || []);
       setBootError("");
     } catch (err) {
-      setBootError(err.message);
+      setBootError(errorMessage(err));
     }
   }, []);
 
@@ -81,7 +97,7 @@ export default function App() {
     setRefreshKey((k) => k + 1);
   }, []);
 
-  const navigate = useCallback((nextView, params = {}) => {
+  const navigate = useCallback<NavigateFn>((nextView: ViewName, params: NavigateParams = {}) => {
     setView(nextView);
     if (params.subjectId !== undefined) setSelectedSubjectId(params.subjectId);
     if (params.topicId !== undefined) setSelectedTopicId(params.topicId);
@@ -94,7 +110,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onKeyDown = (e) => {
+    const onKeyDown = (e: KeyboardEvent) => {
       const tag = document.activeElement?.tagName?.toLowerCase();
       const typing = tag === "input" || tag === "textarea" || tag === "select";
       if ((e.key === "/" && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
@@ -106,7 +122,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const handleDeleteSubject = async (subj) => {
+  const handleDeleteSubject = async (subj: Subject) => {
     if (!confirm(`Delete subject "${subj.name}" and ALL its topics, concepts, and daily logs?`)) return;
     try {
       await api(`/api/subjects/${subj.id}`, { method: "DELETE" });
@@ -114,11 +130,11 @@ export default function App() {
       bumpRefresh();
       navigate("subjects");
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
-  const handleDeleteTopic = async (topic) => {
+  const handleDeleteTopic = async (topic: Topic) => {
     if (!confirm(`Delete topic "${topic.name}" and its concepts/logs?`)) return;
     try {
       await api(`/api/topics/${topic.id}`, { method: "DELETE" });
@@ -126,27 +142,29 @@ export default function App() {
       bumpRefresh();
       navigate("subject", { subjectId: topic.subject_id });
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
-  const handleDeleteLog = async (logId) => {
+  const handleDeleteLog = async (logId: number) => {
     if (!confirm("Delete this daily learning entry? (Any concepts added to the topic will remain.)")) return;
     try {
       await api(`/api/daily/${logId}`, { method: "DELETE" });
       showToast("Learning entry deleted");
       bumpRefresh();
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
   const handleExportMd = async () => {
     try {
-      const res = await api("/api/export/markdown", { method: "POST" });
+      const res = await api<{ topic_files: number; daily_files: number }>("/api/export/markdown", {
+        method: "POST",
+      });
       showToast(`Exported ${res.topic_files} topic & ${res.daily_files} daily Markdown files to exports/`);
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
@@ -156,12 +174,12 @@ export default function App() {
       showToast("Sample knowledge base loaded!");
       bumpRefresh();
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="flex min-h-screen bg-sand-50 text-stone-900 dark:bg-[#101815] dark:text-stone-100">
       <Sidebar
         view={view}
         selectedSubjectId={selectedSubjectId}
@@ -193,12 +211,12 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Topbar */}
-        <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-3 border-b border-sand-200 bg-white/90 px-4 backdrop-blur-md dark:border-sage-900 dark:bg-[#15201c]/90 sm:px-6">
           <div className="flex flex-1 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden"
+              className="rounded-lg p-1.5 text-stone-500 hover:bg-sand-100 dark:hover:bg-sage-900 lg:hidden"
               aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
@@ -207,13 +225,13 @@ export default function App() {
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="flex h-9 w-full max-w-md items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs text-slate-500 transition hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
+              className="flex h-9 w-full max-w-md items-center justify-between rounded-xl border border-sand-200 bg-sand-50 px-3 text-left text-xs text-stone-500 transition hover:border-sage-400 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-400"
             >
               <span className="flex items-center gap-2 truncate">
                 <Search className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">Search topics by name, concepts, or logs...</span>
               </span>
-              <kbd className="hidden rounded border border-slate-300 px-1.5 py-0.5 font-mono text-[10px] dark:border-slate-600 sm:inline">
+              <kbd className="hidden rounded border border-sand-300 px-1.5 py-0.5 font-mono text-[10px] dark:border-sage-700 sm:inline">
                 / or Ctrl+K
               </kbd>
             </button>
@@ -224,15 +242,15 @@ export default function App() {
               type="button"
               disabled={!serverToday}
               onClick={() => navigate("daily", { date: serverToday })}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-50 disabled:opacity-50 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
             >
-              <CalendarDays className="h-3.5 w-3.5 text-indigo-500" />
+              <CalendarDays className="h-3.5 w-3.5 text-sage-600 dark:text-sage-400" />
               Today
             </button>
             <button
               type="button"
               onClick={() => setModal({ type: "topic", existing: null })}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
             >
               <Plus className="h-3.5 w-3.5" />
               Topic
@@ -243,20 +261,24 @@ export default function App() {
         {/* Main Content */}
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
           {bootError ? (
-            <div className="mx-auto mt-8 max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Backend server is not reachable
+            <div className="mx-auto mt-8 max-w-xl rounded-2xl border border-sand-200 bg-white p-6 shadow-sm dark:border-sage-800 dark:bg-[#15201c]">
+              <h2 className="text-lg font-bold text-stone-900 dark:text-white">
+                {bootError.includes("/api/time")
+                  ? "Stale backend process running on port 8000"
+                  : "Backend server error"}
               </h2>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                The React UI loaded, but the Python API server could not be reached ({bootError}).
+              <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
+                {bootError.includes("/api/time")
+                  ? "An older server.py process is still listening on port 8000 without /api/time. Close the old terminal/python process, then start python server.py again."
+                  : `The React UI could not initialize from the Python backend (${bootError}).`}
               </p>
-              <pre className="mt-3 rounded-xl bg-slate-900 p-3 font-mono text-xs text-slate-100">
+              <pre className="mt-3 rounded-xl bg-[#18221e] p-3 font-mono text-xs text-[#eaf2ee]">
                 python server.py --open
               </pre>
               <button
                 type="button"
                 onClick={loadMetadata}
-                className="mt-4 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+                className="mt-4 rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700"
               >
                 Retry Connection
               </button>
@@ -459,8 +481,8 @@ export default function App() {
             key={t.id}
             className={`rounded-xl px-4 py-2.5 text-xs font-semibold shadow-lg ${
               t.isError
-                ? "bg-rose-600 text-white"
-                : "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                ? "bg-rose-700 text-white"
+                : "bg-sage-800 text-sand-50 dark:bg-sand-100 dark:text-stone-900"
             }`}
           >
             {t.message}

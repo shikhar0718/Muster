@@ -1,29 +1,48 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { Plus, Trash2, Upload, X } from "lucide-react";
-import { PALETTE, api } from "../api";
+import { PALETTE, api, errorMessage } from "../api";
+import type {
+  Concept,
+  DailyLog,
+  LogModalDefaults,
+  MasteryLevel,
+  ResourceKind,
+  ShowToastFn,
+  Subject,
+  Topic,
+  TopicDetail,
+} from "../types";
 
-function ModalShell({ title, onClose, children }) {
+interface ModalShellProps {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+function ModalShell({ title, onClose, children }: ModalShellProps) {
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/55 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-sand-200 bg-white shadow-2xl dark:border-sage-800 dark:bg-[#15201c]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">{title}</h2>
+        <div className="flex items-center justify-between border-b border-sand-200 px-5 py-3.5 dark:border-sage-800">
+          <h2 className="text-base font-bold text-stone-900 dark:text-white">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="rounded-lg p-1 text-stone-400 hover:bg-sand-100 dark:hover:bg-sage-900"
           >
             <X className="h-4 w-4" />
           </button>
@@ -35,26 +54,34 @@ function ModalShell({ title, onClose, children }) {
 }
 
 const inputCls =
-  "w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white";
-const labelCls = "mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300";
+  "w-full rounded-xl border border-sand-200 bg-sand-50 px-3 py-2 text-sm text-stone-900 outline-none focus:border-sage-600 focus:ring-2 focus:ring-sage-600/20 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-white";
+const labelCls = "mb-1 block text-xs font-semibold text-stone-700 dark:text-stone-300";
 
-export function SubjectModal({ existing, defaultColor, onClose, onSaved, showToast }) {
+export interface SubjectModalProps {
+  existing: Subject | null;
+  defaultColor?: string;
+  onClose: () => void;
+  onSaved: (subject: Subject) => void;
+  showToast: ShowToastFn;
+}
+
+export function SubjectModal({ existing, defaultColor, onClose, onSaved, showToast }: SubjectModalProps) {
   const isEdit = Boolean(existing);
   const [name, setName] = useState(existing?.name || "");
   const [description, setDescription] = useState(existing?.description || "");
   const [color, setColor] = useState(existing?.color || defaultColor || PALETTE[0]);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      const res = await api(isEdit ? `/api/subjects/${existing.id}` : "/api/subjects", {
-        method: isEdit ? "PATCH" : "POST",
+      const res = await api<Subject>(existing ? `/api/subjects/${existing.id}` : "/api/subjects", {
+        method: existing ? "PATCH" : "POST",
         body: { name, description, color },
       });
-      showToast(isEdit ? "Subject updated" : "Subject created");
+      showToast(existing ? "Subject updated" : "Subject created");
       onSaved(res);
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
@@ -92,7 +119,9 @@ export function SubjectModal({ existing, defaultColor, onClose, onSaved, showToa
                 type="button"
                 onClick={() => setColor(c)}
                 className={`h-7 w-7 rounded-full transition ${
-                  color === c ? "ring-2 ring-slate-900 ring-offset-2 dark:ring-white dark:ring-offset-slate-900" : ""
+                  color === c
+                    ? "ring-2 ring-sage-700 ring-offset-2 ring-offset-white dark:ring-sage-300 dark:ring-offset-[#15201c]"
+                    : ""
                 }`}
                 style={{ backgroundColor: c }}
               />
@@ -103,13 +132,13 @@ export function SubjectModal({ existing, defaultColor, onClose, onSaved, showToa
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+            className="rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700"
           >
             {isEdit ? "Save Changes" : "Create Subject"}
           </button>
@@ -119,7 +148,23 @@ export function SubjectModal({ existing, defaultColor, onClose, onSaved, showToa
   );
 }
 
-export function TopicModal({ subjects, existing, defaultSubjectId, onClose, onSaved, showToast }) {
+export interface TopicModalProps {
+  subjects: Subject[];
+  existing: Topic | null;
+  defaultSubjectId?: number;
+  onClose: () => void;
+  onSaved: (topic: Topic) => void;
+  showToast: ShowToastFn;
+}
+
+export function TopicModal({
+  subjects,
+  existing,
+  defaultSubjectId,
+  onClose,
+  onSaved,
+  showToast,
+}: TopicModalProps) {
   const isEdit = Boolean(existing);
   const initialSubj = existing
     ? String(existing.subject_id)
@@ -136,23 +181,23 @@ export function TopicModal({ subjects, existing, defaultSubjectId, onClose, onSa
   const [tags, setTags] = useState(existing?.tags || "");
   const [notes, setNotes] = useState(existing?.notes || "");
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const payload = { name, summary, tags, notes };
+    const payload: Record<string, unknown> = { name, summary, tags, notes };
     if (subjectChoice === "__new__") {
       payload.subject_name = newSubjectName;
     } else {
       payload.subject_id = Number(subjectChoice);
     }
     try {
-      const res = await api(isEdit ? `/api/topics/${existing.id}` : "/api/topics", {
-        method: isEdit ? "PATCH" : "POST",
+      const res = await api<Topic>(existing ? `/api/topics/${existing.id}` : "/api/topics", {
+        method: existing ? "PATCH" : "POST",
         body: payload,
       });
-      showToast(isEdit ? "Topic updated" : "Topic created");
+      showToast(existing ? "Topic updated" : "Topic created");
       onSaved(res);
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
@@ -235,13 +280,13 @@ export function TopicModal({ subjects, existing, defaultSubjectId, onClose, onSa
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+            className="rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700"
           >
             {isEdit ? "Save Changes" : "Create Topic"}
           </button>
@@ -251,51 +296,66 @@ export function TopicModal({ subjects, existing, defaultSubjectId, onClose, onSa
   );
 }
 
-export function ConceptModal({ topicId, existing, onClose, onSaved, onOpenStudy, showToast }) {
+export interface ConceptModalProps {
+  topicId: number;
+  existing: Concept | null;
+  onClose: () => void;
+  onSaved: (concept: Concept, openStudy: boolean) => void;
+  onOpenStudy: (concept: Concept) => void;
+  showToast: ShowToastFn;
+}
+
+export function ConceptModal({
+  topicId,
+  existing,
+  onClose,
+  onSaved,
+  onOpenStudy,
+  showToast,
+}: ConceptModalProps) {
   const isEdit = Boolean(existing);
   const [title, setTitle] = useState(existing?.title || "");
-  const [mastery, setMastery] = useState(existing?.mastery || "learning");
+  const [mastery, setMastery] = useState<MasteryLevel>(existing?.mastery || "learning");
   const [explanation, setExplanation] = useState(existing?.explanation || "");
   const [example, setExample] = useState(existing?.example || "");
   const [createMd, setCreateMd] = useState(false);
   const [uploadedMd, setUploadedMd] = useState("");
   const [uploadedFilename, setUploadedFilename] = useState("");
 
-  const handleFile = async (e) => {
+  const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadedMd(await file.text());
     setUploadedFilename(file.name);
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (serverToday && learnedDate > serverToday) {
-      showToast(`Future dates are not allowed (${learnedDate}). Verified date is ${serverToday}.`, true);
-      return;
-    }
-    const body = { title, mastery, explanation, example };
-    if (!isEdit && (uploadedMd || createMd)) {
+    const body: Record<string, unknown> = { title, mastery, explanation, example };
+    if (!existing && (uploadedMd || createMd)) {
       body.study_markdown = uploadedMd;
       body.create_note_file = true;
       if (uploadedFilename) body.note_filename = uploadedFilename;
     }
 
     try {
-      const saved = await api(isEdit ? `/api/concepts/${existing.id}` : `/api/topics/${topicId}/concepts`, {
-        method: isEdit ? "PATCH" : "POST",
-        body,
-      });
-      if (isEdit && uploadedMd) {
+      const saved = await api<Concept>(
+        existing ? `/api/concepts/${existing.id}` : `/api/topics/${topicId}/concepts`,
+        {
+          method: existing ? "PATCH" : "POST",
+          body,
+        }
+      );
+      if (existing && uploadedMd) {
         await api(`/api/concepts/${existing.id}/markdown`, {
           method: "PUT",
           body: { content: uploadedMd, filename: uploadedFilename || null },
         });
       }
-      showToast(isEdit ? "Concept updated" : "Concept added");
-      onSaved(saved, !isEdit && createMd && !uploadedMd);
+      showToast(existing ? "Concept updated" : "Concept added");
+      onSaved(saved, !existing && createMd && !uploadedMd);
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
@@ -317,7 +377,11 @@ export function ConceptModal({ topicId, existing, onClose, onSaved, onOpenStudy,
           </div>
           <div>
             <label className={labelCls}>Mastery Level</label>
-            <select value={mastery} onChange={(e) => setMastery(e.target.value)} className={inputCls}>
+            <select
+              value={mastery}
+              onChange={(e) => setMastery(e.target.value as MasteryLevel)}
+              className={inputCls}
+            >
               <option value="learning">learning</option>
               <option value="familiar">familiar</option>
               <option value="mastered">mastered</option>
@@ -344,15 +408,15 @@ export function ConceptModal({ topicId, existing, onClose, onSaved, onOpenStudy,
             className={`${inputCls} font-mono text-xs`}
           />
         </div>
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
+        <div className="rounded-xl border border-dashed border-sand-300 bg-sand-50 p-3 dark:border-sage-800 dark:bg-[#1c2a25]/60">
           <label className={labelCls}>Study Markdown File (.md) — Optional</label>
           <input
             type="file"
             accept=".md,.markdown,.txt"
             onChange={handleFile}
-            className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100 dark:text-slate-300 dark:file:bg-indigo-500/20 dark:file:text-indigo-300"
+            className="block w-full text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-sage-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-sage-800 hover:file:bg-sage-200 dark:text-stone-300 dark:file:bg-sage-800/50 dark:file:text-sage-200"
           />
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1.5 text-xs text-stone-500 dark:text-stone-400">
             {uploadedFilename
               ? `Ready to attach ${uploadedFilename} (${uploadedMd.length} chars)`
               : existing?.note_file
@@ -360,23 +424,23 @@ export function ConceptModal({ topicId, existing, onClose, onSaved, onOpenStudy,
               : "Upload an existing .md file, or check below to create one you can open and study."}
           </p>
           {!isEdit && (
-            <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-medium text-stone-700 dark:text-stone-300">
               <input
                 type="checkbox"
                 checked={createMd}
                 onChange={(e) => setCreateMd(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                className="h-4 w-4 rounded border-sand-300 accent-sage-600 text-sage-600"
               />
               Create &amp; open a <code className="font-mono">.md</code> study file right after adding
             </label>
           )}
         </div>
         <div className="flex items-center justify-end gap-2 pt-2">
-          {isEdit && (
+          {existing && (
             <button
               type="button"
               onClick={() => onOpenStudy(existing)}
-              className="mr-auto rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:border-slate-700 dark:text-indigo-400"
+              className="mr-auto rounded-xl border border-sand-200 px-3 py-2 text-xs font-semibold text-sage-700 hover:bg-sage-50 dark:border-sage-800 dark:text-sage-300 dark:hover:bg-sage-900/40"
             >
               Open &amp; Study .md
             </button>
@@ -384,13 +448,13 @@ export function ConceptModal({ topicId, existing, onClose, onSaved, onOpenStudy,
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+            className="rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700"
           >
             {isEdit ? "Save Changes" : "Add Concept"}
           </button>
@@ -400,13 +464,20 @@ export function ConceptModal({ topicId, existing, onClose, onSaved, onOpenStudy,
   );
 }
 
-export function ResourceModal({ topicId, onClose, onSaved, showToast }) {
+export interface ResourceModalProps {
+  topicId: number;
+  onClose: () => void;
+  onSaved: () => void;
+  showToast: ShowToastFn;
+}
+
+export function ResourceModal({ topicId, onClose, onSaved, showToast }: ResourceModalProps) {
   const [title, setTitle] = useState("");
-  const [kind, setKind] = useState("article");
+  const [kind, setKind] = useState<ResourceKind>("article");
   const [url, setUrl] = useState("");
   const [notes, setNotes] = useState("");
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     try {
       await api(`/api/topics/${topicId}/resources`, {
@@ -416,7 +487,7 @@ export function ResourceModal({ topicId, onClose, onSaved, showToast }) {
       showToast("Resource added");
       onSaved();
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
@@ -472,13 +543,13 @@ export function ResourceModal({ topicId, onClose, onSaved, showToast }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+            className="rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700"
           >
             Add Resource
           </button>
@@ -488,13 +559,21 @@ export function ResourceModal({ topicId, onClose, onSaved, showToast }) {
   );
 }
 
-export function LinkTopicModal({ topic, allTopics, onClose, onSaved, showToast }) {
+export interface LinkTopicModalProps {
+  topic: TopicDetail;
+  allTopics: Topic[];
+  onClose: () => void;
+  onSaved: () => void;
+  showToast: ShowToastFn;
+}
+
+export function LinkTopicModal({ topic, allTopics, onClose, onSaved, showToast }: LinkTopicModalProps) {
   const existingIds = new Set([topic.id, ...(topic.related_topics || []).map((r) => r.id)]);
   const candidates = allTopics.filter((t) => !existingIds.has(t.id));
   const [relatedId, setRelatedId] = useState(candidates[0] ? String(candidates[0].id) : "");
   const [relationNote, setRelationNote] = useState("");
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     try {
       await api(`/api/topics/${topic.id}/relations`, {
@@ -504,14 +583,14 @@ export function LinkTopicModal({ topic, allTopics, onClose, onSaved, showToast }
       showToast("Topics linked");
       onSaved();
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
   return (
     <ModalShell title={`Link Related Topic to "${topic.name}"`} onClose={onClose}>
       {candidates.length === 0 ? (
-        <p className="text-sm text-slate-500">No other unlinked topics available yet.</p>
+        <p className="text-sm text-stone-500 dark:text-stone-400">No other unlinked topics available yet.</p>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -538,13 +617,13 @@ export function LinkTopicModal({ topic, allTopics, onClose, onSaved, showToast }
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+              className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+              className="rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700"
             >
               Link Topic
             </button>
@@ -555,6 +634,26 @@ export function LinkTopicModal({ topic, allTopics, onClose, onSaved, showToast }
   );
 }
 
+interface DraftConcept {
+  id: number;
+  title: string;
+  explanation: string;
+  mastery: MasteryLevel;
+  create_note_file: boolean;
+  study_markdown: string;
+  note_filename: string;
+}
+
+export interface LogDailyModalProps {
+  subjects: Subject[];
+  allTopics: Topic[];
+  serverToday: string;
+  defaults?: LogModalDefaults;
+  onClose: () => void;
+  onSaved: (log: DailyLog) => void;
+  showToast: ShowToastFn;
+}
+
 export function LogDailyModal({
   subjects,
   allTopics,
@@ -563,7 +662,7 @@ export function LogDailyModal({
   onClose,
   onSaved,
   showToast,
-}) {
+}: LogDailyModalProps) {
   const initialSubj = defaults?.subjectId
     ? String(defaults.subjectId)
     : subjects[0]
@@ -594,9 +693,9 @@ export function LogDailyModal({
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const [conceptsSummary, setConceptsSummary] = useState("");
-  const [drafts, setDrafts] = useState([]);
+  const [drafts, setDrafts] = useState<DraftConcept[]>([]);
 
-  const handleSubjectChange = (val) => {
+  const handleSubjectChange = (val: string) => {
     setSubjChoice(val);
     if (val === "__new__") {
       setTopicChoice("__new__");
@@ -621,17 +720,17 @@ export function LogDailyModal({
     ]);
   };
 
-  const updateDraft = (id, patch) => {
+  const updateDraft = (id: number, patch: Partial<DraftConcept>) => {
     setDrafts((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)));
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (serverToday && learnedDate > serverToday) {
       showToast(`Future dates are not allowed (${learnedDate}). Verified date is ${serverToday}.`, true);
       return;
     }
-    const body = {
+    const body: Record<string, unknown> = {
       learned_date: learnedDate,
       title,
       notes,
@@ -662,11 +761,11 @@ export function LogDailyModal({
     }
 
     try {
-      const created = await api("/api/daily", { method: "POST", body });
+      const created = await api<DailyLog>("/api/daily", { method: "POST", body });
       showToast(`Logged for ${created.learned_date}`);
       onSaved(created);
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
@@ -789,13 +888,13 @@ export function LogDailyModal({
 
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
               Also save new Concept card(s) to this Topic
             </label>
             <button
               type="button"
               onClick={addDraftConcept}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="inline-flex items-center gap-1 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200 dark:hover:bg-sage-900/40"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Concept
@@ -805,7 +904,7 @@ export function LogDailyModal({
             {drafts.map((d) => (
               <div
                 key={d.id}
-                className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50"
+                className="rounded-xl border border-dashed border-sand-300 bg-sand-50 p-3 dark:border-sage-800 dark:bg-[#1c2a25]/60"
               >
                 <div className="mb-2 flex gap-2">
                   <input
@@ -817,7 +916,7 @@ export function LogDailyModal({
                   />
                   <select
                     value={d.mastery}
-                    onChange={(e) => updateDraft(d.id, { mastery: e.target.value })}
+                    onChange={(e) => updateDraft(d.id, { mastery: e.target.value as MasteryLevel })}
                     className={`${inputCls} w-28`}
                   >
                     <option value="learning">learning</option>
@@ -840,16 +939,16 @@ export function LogDailyModal({
                   className={`${inputCls} mb-2`}
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                  <label className="flex cursor-pointer items-center gap-1.5 text-xs text-stone-600 dark:text-stone-300">
                     <input
                       type="checkbox"
                       checked={d.create_note_file}
                       onChange={(e) => updateDraft(d.id, { create_note_file: e.target.checked })}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                      className="h-3.5 w-3.5 rounded border-sand-300 accent-sage-600 text-sage-600"
                     />
                     Create .md study file
                   </label>
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-sand-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-200 dark:hover:bg-sage-900/40">
                     <Upload className="h-3 w-3" />
                     {d.note_filename || "Attach .md"}
                     <input
@@ -877,13 +976,13 @@ export function LogDailyModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+            className="rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700"
           >
             Save Daily Entry
           </button>
@@ -893,7 +992,23 @@ export function LogDailyModal({
   );
 }
 
-export function EditDailyModal({ log, allTopics, serverToday, onClose, onSaved, showToast }) {
+export interface EditDailyModalProps {
+  log: DailyLog;
+  allTopics: Topic[];
+  serverToday: string;
+  onClose: () => void;
+  onSaved: (log: DailyLog) => void;
+  showToast: ShowToastFn;
+}
+
+export function EditDailyModal({
+  log,
+  allTopics,
+  serverToday,
+  onClose,
+  onSaved,
+  showToast,
+}: EditDailyModalProps) {
   const [learnedDate, setLearnedDate] = useState(log.learned_date);
   const [duration, setDuration] = useState(log.duration_minutes != null ? String(log.duration_minutes) : "");
   const [topicId, setTopicId] = useState(String(log.topic_id));
@@ -901,14 +1016,14 @@ export function EditDailyModal({ log, allTopics, serverToday, onClose, onSaved, 
   const [notes, setNotes] = useState(log.notes || "");
   const [conceptsSummary, setConceptsSummary] = useState(log.concepts_summary || "");
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (serverToday && learnedDate > serverToday) {
       showToast(`Future dates are not allowed (${learnedDate}). Verified date is ${serverToday}.`, true);
       return;
     }
     try {
-      const updated = await api(`/api/daily/${log.id}`, {
+      const updated = await api<DailyLog>(`/api/daily/${log.id}`, {
         method: "PATCH",
         body: {
           learned_date: learnedDate,
@@ -922,7 +1037,7 @@ export function EditDailyModal({ log, allTopics, serverToday, onClose, onSaved, 
       showToast("Entry updated");
       onSaved(updated);
     } catch (err) {
-      showToast(err.message, true);
+      showToast(errorMessage(err), true);
     }
   };
 
@@ -989,13 +1104,13 @@ export function EditDailyModal({ log, allTopics, serverToday, onClose, onSaved, 
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+            className="rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700"
           >
             Save Changes
           </button>

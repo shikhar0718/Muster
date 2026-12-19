@@ -1,7 +1,17 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
-import { api } from "../api";
+import { api, errorMessage } from "../api";
 import { TopicCard } from "./Cards";
+import type { NavigateFn, Subject, SubjectDetail } from "../types";
+
+export interface SubjectDetailViewProps {
+  subjectId: number | null;
+  refreshKey: number;
+  onNavigate: NavigateFn;
+  onEditSubject: (subject: Subject) => void;
+  onDeleteSubject: (subject: Subject) => void;
+  onCreateTopic: (opts?: { subjectId: number }) => void;
+}
 
 export default function SubjectDetailView({
   subjectId,
@@ -10,21 +20,26 @@ export default function SubjectDetailView({
   onEditSubject,
   onDeleteSubject,
   onCreateTopic,
-}) {
-  const [subject, setSubject] = useState(null);
+}: SubjectDetailViewProps) {
+  const [subject, setSubject] = useState<SubjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (subjectId == null) {
+      setSubject(null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     (async () => {
       setLoading(true);
       setError("");
       try {
-        const res = await api(`/api/subjects/${subjectId}`);
+        const res = await api<SubjectDetail>(`/api/subjects/${subjectId}`);
         if (!cancelled) setSubject(res);
       } catch (err) {
-        if (!cancelled) setError(err.message);
+        if (!cancelled) setError(errorMessage(err));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -35,7 +50,7 @@ export default function SubjectDetailView({
   }, [subjectId, refreshKey]);
 
   if (loading) {
-    return <div className="h-44 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" />;
+    return <div className="h-44 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-sage-900/50" />;
   }
   if (error || !subject) {
     return <div className="rounded-2xl bg-rose-50 p-5 text-sm text-rose-700">{error || "Not found"}</div>;
@@ -43,23 +58,23 @@ export default function SubjectDetailView({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-        <button type="button" onClick={() => onNavigate("subjects")} className="hover:text-indigo-600">
+      <div className="flex items-center gap-1.5 text-xs font-medium text-stone-500 dark:text-stone-400">
+        <button type="button" onClick={() => onNavigate("subjects")} className="hover:text-sage-700 dark:hover:text-sage-300">
           Subjects
         </button>
         <ChevronRight className="h-3.5 w-3.5" />
-        <span className="text-slate-800 dark:text-slate-200">{subject.name}</span>
+        <span className="text-stone-800 dark:text-stone-200">{subject.name}</span>
       </div>
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
             <span className="h-4 w-4 rounded-full" style={{ backgroundColor: subject.color }} />
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-white">
               {subject.name}
             </h1>
           </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
             {subject.description || "No description"}
           </p>
         </div>
@@ -67,7 +82,7 @@ export default function SubjectDetailView({
           <button
             type="button"
             onClick={() => onEditSubject(subject)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-200"
           >
             <Pencil className="h-3.5 w-3.5" />
             Edit Subject
@@ -83,7 +98,7 @@ export default function SubjectDetailView({
           <button
             type="button"
             onClick={() => onCreateTopic({ subjectId: subject.id })}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-sage-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-sage-700"
           >
             <Plus className="h-4 w-4" />
             New Topic
@@ -91,7 +106,7 @@ export default function SubjectDetailView({
         </div>
       </div>
 
-      {subject.topics?.length > 0 ? (
+      {subject.topics.length > 0 ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {subject.topics.map((t) => (
             <TopicCard
@@ -102,17 +117,17 @@ export default function SubjectDetailView({
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
-          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+        <div className="rounded-2xl border border-dashed border-sand-300 bg-white p-12 text-center dark:border-sage-800 dark:bg-[#15201c]">
+          <h3 className="text-base font-bold text-stone-900 dark:text-white">
             No topics in {subject.name} yet
           </h3>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
             Add a topic to start collecting concepts, `.md` study files, and resources.
           </p>
           <button
             type="button"
             onClick={() => onCreateTopic({ subjectId: subject.id })}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-sage-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sage-700"
           >
             <Plus className="h-4 w-4" />
             Add First Topic

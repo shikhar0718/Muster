@@ -1,12 +1,31 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { api, formatDisplayDate } from "../api";
 import { DailyLogCard, MasteryBadge } from "./Cards";
+import type { ActivityDay, DailyLog, DayOverview, LogModalDefaults, NavigateFn, ShowToastFn } from "../types";
 
-function shiftMonth(yyyyMm, delta) {
+interface CalendarCell {
+  date: string;
+  label: number;
+  otherMonth: boolean;
+}
+
+function shiftMonth(yyyyMm: string, delta: number): string {
   const [y, m] = yyyyMm.split("-").map(Number);
   const d = new Date(y, m - 1 + delta, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export interface DailyJournalViewProps {
+  selectedDate: string;
+  serverToday: string;
+  refreshKey: number;
+  onSelectDate: (date: string) => void;
+  onNavigate: NavigateFn;
+  onOpenLogModal: (defaults?: LogModalDefaults) => void;
+  onEditLog: (log: DailyLog) => void;
+  onDeleteLog: (logId: number) => void;
+  showToast: ShowToastFn;
 }
 
 export default function DailyJournalView({
@@ -19,12 +38,12 @@ export default function DailyJournalView({
   onEditLog,
   onDeleteLog,
   showToast,
-}) {
+}: DailyJournalViewProps) {
   const activeDate = selectedDate || serverToday;
   const [calendarMonth, setCalendarMonth] = useState((activeDate || "").slice(0, 7));
-  const [overview, setOverview] = useState(null);
-  const [activeMap, setActiveMap] = useState({});
-  const [recentDays, setRecentDays] = useState([]);
+  const [overview, setOverview] = useState<DayOverview | null>(null);
+  const [activeMap, setActiveMap] = useState<Record<string, ActivityDay>>({});
+  const [recentDays, setRecentDays] = useState<ActivityDay[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -40,13 +59,13 @@ export default function DailyJournalView({
       setLoading(true);
       try {
         const [ov, monthDays, rec] = await Promise.all([
-          api(`/api/daily?date=${encodeURIComponent(activeDate)}`),
-          api(`/api/daily/days?month=${encodeURIComponent(calendarMonth)}&limit=31`),
-          api("/api/daily/days?limit=15"),
+          api<DayOverview>(`/api/daily?date=${encodeURIComponent(activeDate)}`),
+          api<{ days?: ActivityDay[] }>(`/api/daily/days?month=${encodeURIComponent(calendarMonth)}&limit=31`),
+          api<{ days?: ActivityDay[] }>("/api/daily/days?limit=15"),
         ]);
         if (cancelled) return;
         setOverview(ov);
-        const map = {};
+        const map: Record<string, ActivityDay> = {};
         for (const d of monthDays.days || []) map[d.date] = d;
         setActiveMap(map);
         setRecentDays(rec.days || []);
@@ -60,7 +79,7 @@ export default function DailyJournalView({
   }, [activeDate, calendarMonth, refreshKey]);
 
   if (!activeDate || !serverToday || !calendarMonth) {
-    return <div className="h-64 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" />;
+    return <div className="h-64 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-sage-900/50" />;
   }
 
   const [year, monthNum] = calendarMonth.split("-").map(Number);
@@ -74,7 +93,7 @@ export default function DailyJournalView({
   const isSelectedFuture = activeDate > serverToday;
   const monthLabel = firstDay.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
-  const calendarCells = [];
+  const calendarCells: CalendarCell[] = [];
   const prevYm = shiftMonth(calendarMonth, -1);
   for (let i = startWeekday - 1; i >= 0; i--) {
     const dayNum = prevMonthDays - i;
@@ -107,10 +126,10 @@ export default function DailyJournalView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-white">
             Daily Learning Journal
           </h1>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-sm text-stone-500 dark:text-stone-400">
             Pick any date to review everything you learned that day.
           </p>
         </div>
@@ -118,7 +137,7 @@ export default function DailyJournalView({
           type="button"
           disabled={isSelectedFuture}
           onClick={() => onOpenLogModal({ date: activeDate })}
-          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl bg-sage-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-sage-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus className="h-4 w-4" />
           Log Learning for {activeDate}
@@ -128,8 +147,8 @@ export default function DailyJournalView({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[330px_1fr]">
         {/* Left Calendar Column */}
         <div className="space-y-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <div className="rounded-2xl border border-sand-200 bg-white p-4 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+            <label className="mb-1.5 block text-xs font-semibold text-stone-600 dark:text-stone-300">
               Jump to exact date (max {serverToday})
             </label>
             <input
@@ -140,28 +159,28 @@ export default function DailyJournalView({
                 const val = e.target.value;
                 if (!val) return;
                 if (val > serverToday) {
-                  showToast?.(`Future dates are disabled. Verified today is ${serverToday}.`, true);
+                  showToast(`Future dates are disabled. Verified today is ${serverToday}.`, true);
                   return;
                 }
                 onSelectDate(val);
               }}
-              className="mb-4 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              className="mb-4 w-full rounded-xl border border-sand-200 bg-sand-50 px-3 py-2 text-sm text-stone-900 outline-none focus:border-sage-600 focus:ring-2 focus:ring-sage-600/20 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-white"
             />
 
             <div className="mb-3 flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setCalendarMonth(shiftMonth(calendarMonth, -1))}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="rounded-lg p-1.5 text-stone-500 hover:bg-sand-100 dark:hover:bg-sage-900"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="text-sm font-bold text-slate-900 dark:text-white">{monthLabel}</span>
+              <span className="text-sm font-bold text-stone-900 dark:text-white">{monthLabel}</span>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => onSelectDate(today)}
-                  className="rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-slate-800"
+                  className="rounded-lg px-2 py-1 text-xs font-semibold text-sage-700 hover:bg-sage-50 dark:text-sage-300 dark:hover:bg-sage-900"
                 >
                   Today
                 </button>
@@ -169,14 +188,14 @@ export default function DailyJournalView({
                   type="button"
                   disabled={isAtMaxMonth}
                   onClick={() => setCalendarMonth(shiftMonth(calendarMonth, 1))}
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-slate-800"
+                  className="rounded-lg p-1.5 text-stone-500 hover:bg-sand-100 disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-sage-900"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
             </div>
 
-            <div className="mb-1 grid grid-cols-7 text-center text-[11px] font-semibold text-slate-400">
+            <div className="mb-1 grid grid-cols-7 text-center text-[11px] font-semibold text-stone-400">
               {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
                 <span key={d} className="py-1">
                   {d}
@@ -205,21 +224,21 @@ export default function DailyJournalView({
                     }
                     className={`relative flex h-9 flex-col items-center justify-center rounded-lg text-xs transition ${
                       isFuture
-                        ? "cursor-not-allowed text-slate-300 opacity-35 dark:text-slate-700"
+                        ? "cursor-not-allowed text-stone-300 opacity-35 dark:text-stone-700"
                         : isSelected
-                        ? "bg-indigo-600 font-bold text-white shadow-xs"
+                        ? "bg-sage-600 font-bold text-white shadow-xs"
                         : isToday
-                        ? "border border-indigo-400 font-bold text-indigo-600 dark:text-indigo-300"
+                        ? "border border-sage-500 font-bold text-sage-700 dark:text-sage-300"
                         : cell.otherMonth
-                        ? "text-slate-300 dark:text-slate-600"
-                        : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                        ? "text-stone-300 dark:text-stone-600"
+                        : "text-stone-700 hover:bg-sand-100 dark:text-stone-200 dark:hover:bg-sage-900"
                     }`}
                   >
                     <span>{cell.label}</span>
                     {info && !isFuture && (
                       <span
                         className={`mt-0.5 h-1.5 w-1.5 rounded-full ${
-                          isSelected ? "bg-white" : "bg-emerald-500"
+                          isSelected ? "bg-white" : "bg-sage-600 dark:bg-sage-400"
                         }`}
                       />
                     )}
@@ -229,10 +248,10 @@ export default function DailyJournalView({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <h3 className="mb-3 text-sm font-bold text-slate-900 dark:text-white">Active Days</h3>
+          <div className="rounded-2xl border border-sand-200 bg-white p-4 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+            <h3 className="mb-3 text-sm font-bold text-stone-900 dark:text-white">Active Days</h3>
             {recentDays.length === 0 ? (
-              <p className="text-xs text-slate-400">No logged days yet.</p>
+              <p className="text-xs text-stone-400">No logged days yet.</p>
             ) : (
               <div className="space-y-1.5">
                 {recentDays.map((d) => (
@@ -242,19 +261,19 @@ export default function DailyJournalView({
                     onClick={() => onSelectDate(d.date)}
                     className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
                       d.date === activeDate
-                        ? "border-indigo-400 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-500/15"
-                        : "border-slate-200 bg-slate-50/70 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-800/50"
+                        ? "border-sage-400 bg-sage-100/70 dark:border-sage-500 dark:bg-sage-800/60"
+                        : "border-sand-200 bg-sand-50/70 hover:border-sage-400 dark:border-sage-800 dark:bg-[#1c2a25]"
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+                      <div className="font-mono text-xs font-bold text-stone-900 dark:text-white">
                         {d.date}
                       </div>
-                      <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="truncate text-[11px] text-stone-500 dark:text-stone-400">
                         {d.topic_names}
                       </div>
                     </div>
-                    <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                    <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-stone-600 dark:bg-[#15201c] dark:text-stone-300">
                       {d.entry_count}
                     </span>
                   </button>
@@ -266,37 +285,37 @@ export default function DailyJournalView({
 
         {/* Right Timeline Column */}
         <div className="space-y-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                <h2 className="text-lg font-bold text-stone-900 dark:text-white">
                   {formatDisplayDate(activeDate)}
                 </h2>
-                <div className="font-mono text-xs text-slate-400">{activeDate}</div>
+                <div className="font-mono text-xs text-stone-400">{activeDate}</div>
               </div>
               {summary && (
                 <div className="flex flex-wrap gap-2">
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  <span className="rounded-full bg-sand-100 px-3 py-1 text-xs font-semibold text-stone-700 dark:bg-sage-900 dark:text-stone-300">
                     {summary.entry_count} {summary.entry_count === 1 ? "entry" : "entries"}
                   </span>
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  <span className="rounded-full bg-sand-100 px-3 py-1 text-xs font-semibold text-stone-700 dark:bg-sage-900 dark:text-stone-300">
                     {summary.topic_count} {summary.topic_count === 1 ? "topic" : "topics"}
                   </span>
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  <span className="rounded-full bg-sand-100 px-3 py-1 text-xs font-semibold text-stone-700 dark:bg-sage-900 dark:text-stone-300">
                     {summary.concept_count} {summary.concept_count === 1 ? "concept" : "concepts"}
                   </span>
                   {summary.total_minutes > 0 && (
-                    <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+                    <span className="rounded-full bg-sage-100 px-3 py-1 text-xs font-semibold text-sage-800 dark:bg-sage-800 dark:text-sage-200">
                       {summary.total_minutes} min
                     </span>
                   )}
                 </div>
               )}
             </div>
-            {summary?.subjects?.length > 0 && (
-              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            {summary?.subjects && summary.subjects.length > 0 && (
+              <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
                 Subjects covered:{" "}
-                <strong className="text-slate-700 dark:text-slate-200">
+                <strong className="text-stone-700 dark:text-stone-200">
                   {summary.subjects.join(", ")}
                 </strong>
               </p>
@@ -304,8 +323,8 @@ export default function DailyJournalView({
           </div>
 
           {loading ? (
-            <div className="h-40 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" />
-          ) : overview?.logs?.length > 0 ? (
+            <div className="h-40 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-sage-900/50" />
+          ) : overview?.logs && overview.logs.length > 0 ? (
             <div className="space-y-3">
               {overview.logs.map((log) => (
                 <DailyLogCard
@@ -326,12 +345,12 @@ export default function DailyJournalView({
               ))}
             </div>
           ) : (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
-              <CalendarDays className="mx-auto mb-2 h-8 w-8 text-slate-300 dark:text-slate-600" />
-              <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
+            <div className="rounded-2xl border border-dashed border-sand-300 bg-white p-10 text-center dark:border-sage-800 dark:bg-[#15201c]">
+              <CalendarDays className="mx-auto mb-2 h-8 w-8 text-sage-400 dark:text-sage-600" />
+              <h3 className="text-base font-bold text-stone-800 dark:text-stone-100">
                 No learning logged on {activeDate}
               </h3>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
                 {isSelectedFuture
                   ? `Future dates cannot be logged. Verified today is ${serverToday}.`
                   : "Register what you studied or practiced on this day."}
@@ -340,7 +359,7 @@ export default function DailyJournalView({
                 <button
                   type="button"
                   onClick={() => onOpenLogModal({ date: activeDate })}
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-sage-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sage-700"
                 >
                   <Plus className="h-4 w-4" />
                   Log Learning for {activeDate}
@@ -349,9 +368,9 @@ export default function DailyJournalView({
             </div>
           )}
 
-          {overview?.standalone_concepts?.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-              <h3 className="mb-3 text-sm font-bold text-slate-900 dark:text-white">
+          {overview?.standalone_concepts && overview.standalone_concepts.length > 0 && (
+            <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+              <h3 className="mb-3 text-sm font-bold text-stone-900 dark:text-white">
                 Concepts Added Directly on {activeDate}
               </h3>
               <div className="space-y-2">
@@ -367,7 +386,7 @@ export default function DailyJournalView({
                         studyMode: c.note_file || c.study_markdown ? "read" : "edit",
                       })
                     }
-                    className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-left hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-800/50"
+                    className="flex w-full items-center justify-between rounded-xl border border-sand-200 bg-sand-50/70 px-3.5 py-2.5 text-left hover:border-sage-400 dark:border-sage-800 dark:bg-[#1c2a25]"
                   >
                     <div className="flex items-center gap-2">
                       <span
@@ -376,7 +395,7 @@ export default function DailyJournalView({
                       >
                         {c.subject_name}
                       </span>
-                      <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                      <span className="text-sm font-semibold text-stone-800 dark:text-stone-100">
                         {c.topic_name} → {c.title}
                       </span>
                     </div>

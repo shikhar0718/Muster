@@ -1,0 +1,204 @@
+export type MasteryLevel = "learning" | "familiar" | "mastered";
+
+export type ResourceKind = "article" | "video" | "book" | "docs" | "code" | "note" | string;
+
+export type ThemeMode = "light" | "dark";
+
+export type ViewName =
+  | "dashboard"
+  | "daily"
+  | "subjects"
+  | "subject"
+  | "topic"
+  | "study"
+  | "search";
+
+export type StudyKind = "concept" | "topic";
+export type StudyMode = "read" | "edit";
+
+export interface Subject {
+  id: number;
+  name: string;
+  description?: string;
+  color: string;
+  topic_count: number;
+  concept_count: number;
+  log_count: number;
+  last_learned_date?: string | null;
+}
+
+export interface Topic {
+  id: number;
+  subject_id: number;
+  subject_name: string;
+  subject_color: string;
+  name: string;
+  summary?: string;
+  tags?: string;
+  notes?: string;
+  note_file?: string | null;
+  concept_count: number;
+  mastered_count: number;
+  resource_count: number;
+  log_count: number;
+  last_learned_date?: string | null;
+}
+
+export interface SubjectDetail extends Subject {
+  topics: Topic[];
+}
+
+export interface Concept {
+  id: number;
+  topic_id: number;
+  title: string;
+  mastery: MasteryLevel;
+  explanation?: string;
+  example?: string;
+  note_file?: string | null;
+  study_markdown?: string;
+  has_markdown?: boolean;
+  log_date?: string | null;
+  topic_name?: string;
+  subject_name?: string;
+  subject_color?: string;
+}
+
+export interface Resource {
+  id: number;
+  topic_id: number;
+  title: string;
+  kind: ResourceKind;
+  url?: string;
+  notes?: string;
+}
+
+export interface RelatedTopic {
+  id: number;
+  name: string;
+  subject_id?: number;
+  subject_name: string;
+  subject_color: string;
+  relation_note?: string;
+}
+
+export interface DailyLog {
+  id: number;
+  learned_date: string;
+  topic_id: number;
+  topic_name: string;
+  subject_id?: number;
+  subject_name: string;
+  subject_color: string;
+  title: string;
+  notes?: string;
+  concepts_summary?: string;
+  duration_minutes?: number | null;
+  linked_concepts?: Concept[];
+}
+
+export interface TopicDetail extends Topic {
+  concepts: Concept[];
+  resources: Resource[];
+  related_topics: RelatedTopic[];
+  logs: DailyLog[];
+}
+
+export interface ActivityDay {
+  date: string;
+  entry_count: number;
+  topic_names?: string;
+  total_minutes?: number;
+}
+
+export interface DaySummary {
+  entry_count: number;
+  topic_count: number;
+  concept_count: number;
+  total_minutes: number;
+  subjects?: string[];
+}
+
+export interface DayOverview {
+  date: string;
+  summary: DaySummary;
+  logs: DailyLog[];
+  standalone_concepts?: Concept[];
+}
+
+export interface DashboardData {
+  today: string;
+  stats: {
+    subjects: number;
+    topics: number;
+    concepts: number;
+    mastered_concepts: number;
+    learning_days: number;
+    logs: number;
+  };
+  today_overview: DayOverview;
+  recent_days: ActivityDay[];
+  recent_topics: Topic[];
+}
+
+export interface SearchResponse {
+  topics: Topic[];
+  concepts: Concept[];
+  logs: DailyLog[];
+}
+
+export interface StudyDocument {
+  id: number;
+  topic_id: number;
+  subject_id: number;
+  subject_name: string;
+  subject_color: string;
+  topic_name?: string;
+  title: string;
+  summary?: string;
+  explanation?: string;
+  mastery?: MasteryLevel;
+  note_file?: string | null;
+  abs_path?: string | null;
+  content: string;
+}
+
+export interface TimeInfoResponse {
+  today: string;
+  source?: string;
+}
+
+export interface NavigateParams {
+  subjectId?: number | null;
+  topicId?: number | null;
+  date?: string;
+  studyKind?: StudyKind;
+  studyId?: number | null;
+  studyMode?: StudyMode;
+  query?: string;
+}
+
+export type NavigateFn = (nextView: ViewName, params?: NavigateParams) => void;
+export type ShowToastFn = (message: string, isError?: boolean) => void;
+
+export interface LogModalDefaults {
+  date?: string;
+  subjectId?: number;
+  topicId?: number;
+}
+
+export type ModalState =
+  | { type: "subject"; existing: Subject | null }
+  | { type: "topic"; existing: Topic | null; defaultSubjectId?: number }
+  | { type: "concept"; topicId: number; existing: Concept | null }
+  | { type: "resource"; topicId: number }
+  | { type: "linkTopic"; topic: TopicDetail }
+  | { type: "log"; defaults?: LogModalDefaults }
+  | { type: "editLog"; log: DailyLog }
+  | null;
+
+export interface ToastItem {
+  id: number;
+  message: string;
+  isError: boolean;
+}

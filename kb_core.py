@@ -34,14 +34,14 @@ _time_cache: dict[str, Any] = {
 VALID_MASTERY = ("learning", "familiar", "mastered")
 VALID_RESOURCE_KINDS = ("article", "video", "book", "docs", "code", "note")
 SUBJECT_PALETTE = (
-    "#4f46e5",
-    "#0ea5e9",
-    "#10b981",
-    "#f59e0b",
-    "#ec4899",
-    "#8b5cf6",
-    "#ef4444",
-    "#14b8a6",
+    "#2f6b5d",
+    "#5a8f82",
+    "#c89b54",
+    "#9c7a54",
+    "#4b7888",
+    "#6e8b63",
+    "#b87a56",
+    "#657772",
 )
 
 
@@ -295,7 +295,7 @@ class KnowledgeBase:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
                     description TEXT NOT NULL DEFAULT '',
-                    color TEXT NOT NULL DEFAULT '#4f46e5',
+                    color TEXT NOT NULL DEFAULT '#2f6b5d',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -1801,17 +1801,17 @@ class KnowledgeBase:
         cs = self.create_subject(
             "Computer Science",
             "Algorithms, data structures, systems, and software architecture.",
-            "#4f46e5",
+            "#2f6b5d",
         )
         math = self.create_subject(
             "Mathematics",
             "Linear algebra, probability, and calculus concepts.",
-            "#0ea5e9",
+            "#5a8f82",
         )
         sys_design = self.create_subject(
             "System Design",
             "Distributed systems, databases, caching, and scalability.",
-            "#10b981",
+            "#c89b54",
         )
 
         graphs = self.create_topic(

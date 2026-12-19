@@ -7,6 +7,7 @@ import json
 import mimetypes
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -593,16 +594,27 @@ def create_handler(kb: KnowledgeBase, web_dir: Path | None = None, export_dir: P
     return KBRequestHandler
 
 
+class ExclusiveHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that prevents duplicate port hijacking on Windows."""
+
+    allow_reuse_address = not sys.platform.startswith("win")
+
+    def server_bind(self) -> None:
+        if sys.platform.startswith("win") and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def create_server(
     host: str = "127.0.0.1",
     port: int = 8000,
     db_path: str | Path | None = None,
     export_dir: Path = EXPORT_DIR,
 ) -> ThreadingHTTPServer:
-    """Instantiate a ThreadingHTTPServer for the Knowledge Base app."""
+    """Instantiate an ExclusiveHTTPServer for the Knowledge Base app."""
     kb = KnowledgeBase(db_path=db_path)
     handler = create_handler(kb, export_dir=export_dir)
-    return ThreadingHTTPServer((host, port), handler)
+    return ExclusiveHTTPServer((host, port), handler)
 
 
 def run_server(
@@ -612,7 +624,16 @@ def run_server(
     open_browser: bool = False,
 ) -> None:
     """Start the HTTP server and block until interrupted."""
-    server = create_server(host=host, port=port, db_path=db_path)
+    try:
+        server = create_server(host=host, port=port, db_path=db_path)
+    except OSError as exc:
+        print(
+            f"Error: Could not bind http://{host}:{port} ({exc}).\n"
+            f"Another server process may already be running on port {port}. "
+            "Close that terminal or stop the older python process, then try again.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from exc
     actual_port = server.server_address[1]
     url = f"http://{host}:{actual_port}"
     print(f"My Knowledge Base is running at {url}")

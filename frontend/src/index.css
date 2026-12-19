@@ -2,6 +2,33 @@
 @plugin "@tailwindcss/typography";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  /* Mint / Seafoam Wall -> Deep Botanical Pine Green */
+  --color-sage-50: #f2f8f6;
+  --color-sage-100: #dfeeea;
+  --color-sage-200: #c5e0d9;
+  --color-sage-300: #9dc8bd;
+  --color-sage-400: #6ea497;
+  --color-sage-500: #498375;
+  --color-sage-600: #2f6b5d;
+  --color-sage-700: #245549;
+  --color-sage-800: #1d433a;
+  --color-sage-900: #16332c;
+  --color-sage-950: #0d1d19;
+
+  /* Warm Linen / Beige / Natural Wood Neutrals */
+  --color-sand-50: #faf8f3;
+  --color-sand-100: #f2ede2;
+  --color-sand-200: #e5ddc9;
+  --color-sand-300: #d3c5aa;
+  --color-sand-400: #bda784;
+  --color-sand-500: #9e845e;
+  --color-sand-600: #7f6746;
+  --color-sand-700: #635036;
+  --color-sand-800: #4b3d29;
+  --color-sand-900: #33291c;
+}
+
 @layer base {
   html {
     font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -9,7 +36,7 @@
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100;
+    @apply bg-sand-50 text-stone-900 dark:bg-[#101815] dark:text-stone-100;
   }
 
   button:not(:disabled),
@@ -19,7 +46,7 @@
 }
 
 .prose pre {
-  @apply rounded-xl bg-slate-900 text-slate-100 dark:bg-slate-950 border border-slate-800;
+  @apply rounded-xl bg-[#18221e] text-[#eaf2ee] border border-sage-800;
 }
 
 .prose code::before,
@@ -28,5 +55,5 @@
 }
 
 .prose :not(pre) > code {
-  @apply rounded-md bg-slate-100 px-1.5 py-0.5 text-[0.85em] font-medium text-indigo-700 dark:bg-slate-800 dark:text-indigo-300;
+  @apply rounded-md bg-sand-100 px-1.5 py-0.5 text-[0.85em] font-medium text-sage-800 dark:bg-sage-900 dark:text-sage-200;
 }
