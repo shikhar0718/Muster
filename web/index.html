@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Knowledge Base</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand" id="brandHomeBtn" role="button" tabindex="0">
+          <span class="brand-icon">KB</span>
+          <div>
+            <div class="brand-title">Knowledge Base</div>
+            <div class="brand-subtitle">Subjects · Topics · Daily Log</div>
+          </div>
+        </div>
+        <button class="icon-btn mobile-only" id="closeSidebarBtn" aria-label="Close menu">✕</button>
+      </div>
+
+      <div class="sidebar-cta">
+        <button class="btn btn-primary btn-block" id="openLogModalBtn">
+          <span>＋</span> Log Daily Learning
+        </button>
+      </div>
+
+      <nav class="nav-list" aria-label="Primary Navigation">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">◈</span> Dashboard
+        </button>
+        <button class="nav-item" data-view="daily">
+          <span class="nav-icon">◷</span> Daily Journal
+        </button>
+        <button class="nav-item" data-view="subjects">
+          <span class="nav-icon">▤</span> Subjects &amp; Topics
+        </button>
+        <button class="nav-item" data-view="search">
+          <span class="nav-icon">⌕</span> Search Topics
+        </button>
+      </nav>
+
+      <div class="sidebar-section-header">
+        <span>Subjects</span>
+        <button class="icon-btn-sm" id="sidebarAddSubjectBtn" title="New Subject">＋</button>
+      </div>
+      <div class="sidebar-subjects" id="sidebarSubjects"></div>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-ghost btn-sm" id="exportMdBtn" title="Export Markdown files to exports/">Export MD</button>
+        <button class="btn btn-ghost btn-sm" id="exportJsonBtn" title="Download JSON backup">JSON</button>
+        <button class="btn btn-ghost btn-sm" id="themeToggleBtn" title="Toggle Light/Dark theme">◐</button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-only" id="openSidebarBtn" aria-label="Open menu">☰</button>
+          <div class="global-search-wrap" id="globalSearchWrap">
+            <span class="search-prefix">⌕</span>
+            <input
+              type="search"
+              id="globalSearchInput"
+              class="global-search-input"
+              placeholder="Search topics by name, concepts, or logs... (Press /)"
+              autocomplete="off"
+            />
+            <div class="search-dropdown hidden" id="globalSearchDropdown"></div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-secondary btn-sm" id="jumpTodayBtn">Today</button>
+          <button class="btn btn-secondary btn-sm" id="topbarNewTopicBtn">＋ Topic</button>
+        </div>
+      </header>
+
+      <main class="content" id="mainContent">
+        <div class="loading-state">Loading knowledge base...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Container -->
+  <div class="modal-backdrop hidden" id="modalBackdrop" role="dialog" aria-modal="true">
+    <div class="modal-card" id="modalCard">
+      <div class="modal-header">
+        <h2 id="modalTitle">Modal</h2>
+        <button class="icon-btn" id="modalCloseBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

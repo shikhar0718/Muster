@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local database, personal notes, and exports
+data/
+notes/
+exports/
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
