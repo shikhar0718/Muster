@@ -86,10 +86,10 @@ export default function StudyView({
   const headings = useMemo(() => extractMarkdownHeadings(doc?.content || ""), [doc?.content]);
 
   if (loading) {
-    return <div className="h-64 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-sage-900/50" />;
+    return <div className="h-64 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-obsidian-800" />;
   }
   if (error || !doc || !baseApi) {
-    return <div className="rounded-2xl bg-rose-50 p-5 text-sm text-rose-700">{error || "Not found"}</div>;
+    return <div className="rounded-2xl bg-rose-50 p-5 text-sm text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">{error || "Not found"}</div>;
   }
 
   const isEdit = studyMode === "edit";
@@ -213,7 +213,7 @@ export default function StudyView({
             >
               {doc.subject_name}
             </span>
-            <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-white">
+            <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-[#f3f1ec]">
               {doc.title}
             </h1>
             {kind === "concept" && doc.mastery && (
@@ -231,7 +231,7 @@ export default function StudyView({
           <button
             type="button"
             onClick={() => onNavigate("topic", { topicId: doc.topic_id })}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-200"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Topic
@@ -242,7 +242,7 @@ export default function StudyView({
             className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
               !isEdit
                 ? "bg-sage-600 text-white shadow-xs"
-                : "border border-sand-200 bg-white text-stone-700 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-200"
+                : "border border-sand-200 bg-white text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
             }`}
           >
             <BookOpen className="h-3.5 w-3.5" />
@@ -254,7 +254,7 @@ export default function StudyView({
             className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
               isEdit
                 ? "bg-sage-600 text-white shadow-xs"
-                : "border border-sand-200 bg-white text-stone-700 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-200"
+                : "border border-sand-200 bg-white text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
             }`}
           >
             <Pencil className="h-3.5 w-3.5" />
@@ -264,8 +264,8 @@ export default function StudyView({
       </div>
 
       {/* File Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sand-200 bg-white px-4 py-2.5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
-        <div className="flex min-w-0 items-center gap-2 rounded-lg border border-sand-200 bg-sand-50 px-3 py-1.5 font-mono text-xs text-stone-700 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sand-200 bg-white px-4 py-2.5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
+        <div className="flex min-w-0 items-center gap-2 rounded-lg border border-sand-200 bg-sand-50 px-3 py-1.5 font-mono text-xs text-stone-700 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200">
           <FileText className="h-3.5 w-3.5 shrink-0 text-sage-600 dark:text-sage-400" />
           <span className="truncate">
             {doc.abs_path ||
@@ -279,7 +279,7 @@ export default function StudyView({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
           >
             <Upload className="h-3.5 w-3.5" />
             Upload .md
@@ -288,7 +288,7 @@ export default function StudyView({
             <button
               type="button"
               onClick={handleCopyPath}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
             >
               <Copy className="h-3.5 w-3.5" />
               Copy Path
@@ -297,14 +297,14 @@ export default function StudyView({
           <button
             type="button"
             onClick={handleOpenSystemEditor}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
           >
             <ExternalLink className="h-3.5 w-3.5" />
             Open .md File
           </button>
           <a
             href={apiUrl(`${baseApi}/download`)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
           >
             <Download className="h-3.5 w-3.5" />
             Download .md
@@ -314,7 +314,7 @@ export default function StudyView({
 
       {/* Body */}
       {isEdit ? (
-        <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+        <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-[260px] flex-1">
               <label className="mb-1 block text-xs font-semibold text-stone-600 dark:text-stone-300">
@@ -325,7 +325,7 @@ export default function StudyView({
                 value={filename}
                 onChange={(e) => setFilename(e.target.value)}
                 placeholder={`Auto: ${doc.subject_name}/.../${doc.title}.md`}
-                className="w-full rounded-xl border border-sand-200 bg-sand-50 px-3 py-2 font-mono text-xs text-stone-900 outline-none focus:border-sage-600 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-white"
+                className="w-full rounded-xl border border-sand-200 bg-sand-50 px-3 py-2 font-mono text-xs text-stone-900 outline-none focus:border-sage-600 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-[#f3f1ec]"
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -335,7 +335,7 @@ export default function StudyView({
                   if (draft.trim() && !confirm("Replace current editor text with the study template?")) return;
                   setDraft(defaultStudyTemplate(doc));
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-sand-50 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-sand-50 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
               >
                 <Sparkles className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 Insert Study Template
@@ -344,7 +344,7 @@ export default function StudyView({
                 type="button"
                 disabled={saving}
                 onClick={() => saveContent()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-sage-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-sage-700 dark:hover:bg-sage-500 disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />
                 {saving ? "Saving..." : "Save .md File"}
@@ -354,7 +354,7 @@ export default function StudyView({
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-stone-500">
+              <label className="mb-1.5 block text-xs font-semibold text-stone-500 dark:text-stone-400">
                 Markdown Source (Ctrl+S to save)
               </label>
               <textarea
@@ -367,15 +367,15 @@ export default function StudyView({
                   }
                 }}
                 placeholder={`# ${doc.title}\n\nWrite your detailed study notes in Markdown...`}
-                className="h-[520px] w-full rounded-xl border border-sand-200 bg-sand-50 p-4 font-mono text-sm leading-relaxed text-stone-900 outline-none focus:border-sage-600 dark:border-sage-800 dark:bg-[#0f1714] dark:text-stone-100"
+                className="h-[520px] w-full rounded-xl border border-sand-200 bg-sand-50 p-4 font-mono text-sm leading-relaxed text-stone-900 outline-none focus:border-sage-600 dark:border-obsidian-700 dark:bg-obsidian-950 dark:text-[#eceae4]"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-stone-500">
+              <label className="mb-1.5 block text-xs font-semibold text-stone-500 dark:text-stone-400">
                 Live Study Preview
               </label>
-              <div className="h-[520px] overflow-y-auto rounded-xl border border-sand-200 bg-sand-50/70 p-5 dark:border-sage-800 dark:bg-[#0f1714]/70">
+              <div className="h-[520px] overflow-y-auto rounded-xl border border-sand-200 bg-sand-50/70 p-5 dark:border-obsidian-700 dark:bg-obsidian-950/70">
                 <MarkdownRenderer content={draft} prose />
               </div>
             </div>
@@ -384,7 +384,7 @@ export default function StudyView({
       ) : doc.content?.trim() ? (
         <div className={headings.length > 0 ? "grid grid-cols-1 gap-5 lg:grid-cols-[240px_1fr]" : ""}>
           {headings.length > 0 && (
-            <aside className="rounded-2xl border border-sand-200 bg-white p-4 shadow-xs dark:border-sage-800 dark:bg-[#15201c] lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+            <aside className="rounded-2xl border border-sand-200 bg-white p-4 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
               <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-stone-400">
                 Contents
               </div>
@@ -396,7 +396,7 @@ export default function StudyView({
                     onClick={() =>
                       document.getElementById(h.id)?.scrollIntoView({ behavior: "smooth", block: "start" })
                     }
-                    className={`block w-full truncate rounded-lg px-2 py-1 text-left text-xs text-stone-600 hover:bg-sand-100 hover:text-sage-700 dark:text-stone-400 dark:hover:bg-sage-900 dark:hover:text-sage-200 ${
+                    className={`block w-full truncate rounded-lg px-2 py-1 text-left text-xs text-stone-600 hover:bg-sand-100 hover:text-sage-700 dark:text-stone-300 dark:hover:bg-obsidian-800 dark:hover:text-sage-300 ${
                       h.level === 2 ? "pl-4" : h.level === 3 ? "pl-6 text-[11px]" : "font-semibold"
                     }`}
                   >
@@ -407,13 +407,13 @@ export default function StudyView({
             </aside>
           )}
 
-          <article className="rounded-2xl border border-sand-200 bg-white p-6 shadow-xs dark:border-sage-800 dark:bg-[#15201c] sm:p-8">
+          <article className="rounded-2xl border border-sand-200 bg-white p-6 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900 sm:p-8">
             <MarkdownRenderer content={doc.content} prose />
           </article>
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-sand-300 bg-white p-12 text-center dark:border-sage-800 dark:bg-[#15201c]">
-          <h3 className="text-base font-bold text-stone-900 dark:text-white">
+        <div className="rounded-2xl border border-dashed border-sand-300 bg-white p-12 text-center dark:border-obsidian-700 dark:bg-obsidian-900">
+          <h3 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">
             No Markdown study content yet for &ldquo;{doc.title}&rdquo;
           </h3>
           <p className="mx-auto mt-1.5 max-w-lg text-sm text-stone-500 dark:text-stone-400">
@@ -428,7 +428,7 @@ export default function StudyView({
                 await saveContent(defaultStudyTemplate(doc), filename);
                 onChangeMode("edit");
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sage-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sage-700"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-sage-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sage-700 dark:hover:bg-sage-500"
             >
               <Sparkles className="h-4 w-4" />
               Start from Study Template
@@ -436,7 +436,7 @@ export default function StudyView({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
             >
               <Upload className="h-4 w-4" />
               Upload .md File
@@ -444,7 +444,7 @@ export default function StudyView({
             <button
               type="button"
               onClick={() => onChangeMode("edit")}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
             >
               <Pencil className="h-4 w-4" />
               Write Blank Markdown

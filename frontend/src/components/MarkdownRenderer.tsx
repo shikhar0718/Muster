@@ -64,7 +64,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
       <button
         type="button"
         onClick={handleCopy}
-        className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md border border-sage-700 bg-sage-900/90 px-2 py-1 text-[11px] font-medium text-sand-100 opacity-0 transition group-hover:opacity-100 hover:bg-sage-800"
+        className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md border border-sage-700 bg-sage-900/90 px-2 py-1 text-[11px] font-medium text-sand-100 opacity-0 transition group-hover:opacity-100 hover:bg-sage-800 dark:border-obsidian-700 dark:bg-obsidian-800/95 dark:hover:bg-obsidian-700"
       >
         {copied ? <Check className="h-3 w-3 text-sage-300" /> : <Copy className="h-3 w-3" />}
         {copied ? "Copied" : "Copy"}

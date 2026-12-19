@@ -34,15 +34,15 @@ function ModalShell({ title, onClose, children }: ModalShellProps) {
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-sand-200 bg-white shadow-2xl dark:border-sage-800 dark:bg-[#15201c]"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-sand-200 bg-white shadow-2xl dark:border-obsidian-700 dark:bg-obsidian-900"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-sand-200 px-5 py-3.5 dark:border-sage-800">
-          <h2 className="text-base font-bold text-stone-900 dark:text-white">{title}</h2>
+        <div className="flex items-center justify-between border-b border-sand-200 px-5 py-3.5 dark:border-obsidian-700">
+          <h2 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-stone-400 hover:bg-sand-100 dark:hover:bg-sage-900"
+            className="rounded-lg p-1 text-stone-400 hover:bg-sand-100 dark:hover:bg-obsidian-800"
           >
             <X className="h-4 w-4" />
           </button>
@@ -54,7 +54,7 @@ function ModalShell({ title, onClose, children }: ModalShellProps) {
 }
 
 const inputCls =
-  "w-full rounded-xl border border-sand-200 bg-sand-50 px-3 py-2 text-sm text-stone-900 outline-none focus:border-sage-600 focus:ring-2 focus:ring-sage-600/20 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-white";
+  "w-full rounded-xl border border-sand-200 bg-sand-50 px-3 py-2 text-sm text-stone-900 outline-none focus:border-sage-600 focus:ring-2 focus:ring-sage-600/20 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-[#f3f1ec] dark:placeholder:text-stone-500 dark:focus:border-sage-400";
 const labelCls = "mb-1 block text-xs font-semibold text-stone-700 dark:text-stone-300";
 
 export interface SubjectModalProps {
@@ -120,7 +120,7 @@ export function SubjectModal({ existing, defaultColor, onClose, onSaved, showToa
                 onClick={() => setColor(c)}
                 className={`h-7 w-7 rounded-full transition ${
                   color === c
-                    ? "ring-2 ring-sage-700 ring-offset-2 ring-offset-white dark:ring-sage-300 dark:ring-offset-[#15201c]"
+                    ? "ring-2 ring-sage-700 ring-offset-2 ring-offset-white dark:ring-sage-300 dark:ring-offset-obsidian-900"
                     : ""
                 }`}
                 style={{ backgroundColor: c }}
@@ -132,7 +132,7 @@ export function SubjectModal({ existing, defaultColor, onClose, onSaved, showToa
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:text-stone-300 dark:hover:bg-obsidian-800"
           >
             Cancel
           </button>
@@ -280,7 +280,7 @@ export function TopicModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:text-stone-300 dark:hover:bg-obsidian-800"
           >
             Cancel
           </button>
@@ -408,13 +408,13 @@ export function ConceptModal({
             className={`${inputCls} font-mono text-xs`}
           />
         </div>
-        <div className="rounded-xl border border-dashed border-sand-300 bg-sand-50 p-3 dark:border-sage-800 dark:bg-[#1c2a25]/60">
+        <div className="rounded-xl border border-dashed border-sand-300 bg-sand-50 p-3 dark:border-obsidian-700 dark:bg-obsidian-850">
           <label className={labelCls}>Study Markdown File (.md) — Optional</label>
           <input
             type="file"
             accept=".md,.markdown,.txt"
             onChange={handleFile}
-            className="block w-full text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-sage-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-sage-800 hover:file:bg-sage-200 dark:text-stone-300 dark:file:bg-sage-800/50 dark:file:text-sage-200"
+            className="block w-full text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-sage-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-sage-800 hover:file:bg-sage-200 dark:text-stone-300 dark:file:bg-obsidian-700 dark:file:text-sage-200 dark:hover:file:bg-obsidian-600"
           />
           <p className="mt-1.5 text-xs text-stone-500 dark:text-stone-400">
             {uploadedFilename
@@ -440,7 +440,7 @@ export function ConceptModal({
             <button
               type="button"
               onClick={() => onOpenStudy(existing)}
-              className="mr-auto rounded-xl border border-sand-200 px-3 py-2 text-xs font-semibold text-sage-700 hover:bg-sage-50 dark:border-sage-800 dark:text-sage-300 dark:hover:bg-sage-900/40"
+              className="mr-auto rounded-xl border border-sand-200 px-3 py-2 text-xs font-semibold text-sage-700 hover:bg-sage-50 dark:border-obsidian-700 dark:text-sage-300 dark:hover:bg-obsidian-800"
             >
               Open &amp; Study .md
             </button>
@@ -448,7 +448,7 @@ export function ConceptModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:text-stone-300 dark:hover:bg-obsidian-800"
           >
             Cancel
           </button>
@@ -543,7 +543,7 @@ export function ResourceModal({ topicId, onClose, onSaved, showToast }: Resource
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:text-stone-300 dark:hover:bg-obsidian-800"
           >
             Cancel
           </button>
@@ -617,7 +617,7 @@ export function LinkTopicModal({ topic, allTopics, onClose, onSaved, showToast }
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
+              className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:text-stone-300 dark:hover:bg-obsidian-800"
             >
               Cancel
             </button>
@@ -894,7 +894,7 @@ export function LogDailyModal({
             <button
               type="button"
               onClick={addDraftConcept}
-              className="inline-flex items-center gap-1 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200 dark:hover:bg-sage-900/40"
+              className="inline-flex items-center gap-1 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Concept
@@ -904,7 +904,7 @@ export function LogDailyModal({
             {drafts.map((d) => (
               <div
                 key={d.id}
-                className="rounded-xl border border-dashed border-sand-300 bg-sand-50 p-3 dark:border-sage-800 dark:bg-[#1c2a25]/60"
+                className="rounded-xl border border-dashed border-sand-300 bg-sand-50 p-3 dark:border-obsidian-700 dark:bg-obsidian-850"
               >
                 <div className="mb-2 flex gap-2">
                   <input
@@ -948,7 +948,7 @@ export function LogDailyModal({
                     />
                     Create .md study file
                   </label>
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-sand-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-200 dark:hover:bg-sage-900/40">
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-sand-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-stone-200 dark:hover:bg-obsidian-700">
                     <Upload className="h-3 w-3" />
                     {d.note_filename || "Attach .md"}
                     <input
@@ -976,7 +976,7 @@ export function LogDailyModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:text-stone-300 dark:hover:bg-obsidian-800"
           >
             Cancel
           </button>
@@ -1104,7 +1104,7 @@ export function EditDailyModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:text-stone-300 dark:hover:bg-sage-900/40"
+            className="rounded-xl border border-sand-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:text-stone-300 dark:hover:bg-obsidian-800"
           >
             Cancel
           </button>

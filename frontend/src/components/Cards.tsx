@@ -62,7 +62,7 @@ export function TopicCard({ topic, highlightQuery = "", onOpenTopic }: TopicCard
       tabIndex={0}
       onClick={() => onOpenTopic(topic.id)}
       onKeyDown={(e) => e.key === "Enter" && onOpenTopic(topic.id)}
-      className="group flex flex-col justify-between rounded-2xl border border-sand-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-sage-400 hover:shadow-md dark:border-sage-800 dark:bg-[#15201c] dark:hover:border-sage-500"
+      className="group flex flex-col justify-between rounded-2xl border border-sand-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-sage-400 hover:shadow-md dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-sage-500/70"
     >
       <div>
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -72,12 +72,12 @@ export function TopicCard({ topic, highlightQuery = "", onOpenTopic }: TopicCard
           >
             {topic.subject_name}
           </span>
-          <span className="text-[11px] text-stone-400 dark:text-stone-500">
+          <span className="text-[11px] text-stone-400 dark:text-stone-400">
             {topic.last_learned_date ? `Studied ${topic.last_learned_date}` : "Not logged yet"}
           </span>
         </div>
 
-        <h3 className="text-base font-bold text-stone-900 group-hover:text-sage-700 dark:text-stone-50 dark:group-hover:text-sage-300">
+        <h3 className="text-base font-bold text-stone-900 group-hover:text-sage-700 dark:text-[#f3f1ec] dark:group-hover:text-sage-300">
           {highlightQuery ? <HighlightMatch text={topic.name} query={highlightQuery} /> : topic.name}
         </h3>
 
@@ -90,7 +90,7 @@ export function TopicCard({ topic, highlightQuery = "", onOpenTopic }: TopicCard
             {tags.slice(0, 4).map((tag) => (
               <span
                 key={tag}
-                className="rounded-md border border-sand-200 bg-sand-50 px-2 py-0.5 text-[11px] text-stone-600 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-300"
+                className="rounded-md border border-sand-200 bg-sand-50 px-2 py-0.5 text-[11px] text-stone-600 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-300"
               >
                 #{tag}
               </span>
@@ -99,9 +99,9 @@ export function TopicCard({ topic, highlightQuery = "", onOpenTopic }: TopicCard
         )}
       </div>
 
-      <div className="mt-4 border-t border-sand-100 pt-3 dark:border-sage-900">
+      <div className="mt-4 border-t border-sand-100 pt-3 dark:border-obsidian-700/70">
         {topic.concept_count > 0 && (
-          <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-sand-100 dark:bg-sage-900">
+          <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-sand-100 dark:bg-obsidian-800">
             <div
               className="h-full rounded-full bg-sage-600 transition-all dark:bg-sage-400"
               style={{ width: `${pct}%` }}
@@ -146,7 +146,7 @@ export function DailyLogCard({
   onDelete,
 }: DailyLogCardProps) {
   return (
-    <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+    <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span
@@ -158,14 +158,14 @@ export function DailyLogCard({
           <button
             type="button"
             onClick={() => onOpenTopic(log.topic_id)}
-            className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-bold text-stone-800 hover:bg-sand-100 dark:text-stone-100 dark:hover:bg-sage-900"
+            className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-bold text-stone-800 hover:bg-sand-100 dark:text-[#eceae4] dark:hover:bg-obsidian-800"
           >
             <BookOpen className="h-3.5 w-3.5 text-sage-600 dark:text-sage-400" />
             {log.topic_name}
             <ArrowRight className="h-3 w-3 text-stone-400" />
           </button>
           {log.duration_minutes != null && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-sand-100 px-2.5 py-0.5 text-[11px] font-medium text-stone-700 dark:bg-sage-900 dark:text-stone-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-sand-100 px-2.5 py-0.5 text-[11px] font-medium text-stone-700 dark:bg-obsidian-800 dark:text-stone-300">
               <Clock className="h-3 w-3" />
               {log.duration_minutes} min
             </span>
@@ -180,7 +180,7 @@ export function DailyLogCard({
               <button
                 type="button"
                 onClick={() => onEdit(log)}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-stone-600 hover:bg-sand-100 dark:text-stone-300 dark:hover:bg-sage-900"
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-stone-600 hover:bg-sand-100 dark:text-stone-300 dark:hover:bg-obsidian-800"
               >
                 <Pencil className="h-3.5 w-3.5" />
                 Edit
@@ -190,7 +190,7 @@ export function DailyLogCard({
               <button
                 type="button"
                 onClick={() => onDelete(log.id)}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Delete
@@ -200,7 +200,7 @@ export function DailyLogCard({
         )}
       </div>
 
-      <h3 className="mb-2 text-base font-bold text-stone-900 dark:text-white">{log.title}</h3>
+      <h3 className="mb-2 text-base font-bold text-stone-900 dark:text-[#f3f1ec]">{log.title}</h3>
 
       {log.notes && <MarkdownRenderer content={log.notes} />}
 
@@ -212,7 +212,7 @@ export function DailyLogCard({
       )}
 
       {log.linked_concepts && log.linked_concepts.length > 0 && (
-        <div className="mt-3 border-t border-sand-100 pt-3 dark:border-sage-900">
+        <div className="mt-3 border-t border-sand-100 pt-3 dark:border-obsidian-700/70">
           <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-400">
             Concepts recorded in this session
           </div>
@@ -226,7 +226,7 @@ export function DailyLogCard({
                     ? onStudyConcept(c, log.topic_id)
                     : onOpenTopic(log.topic_id)
                 }
-                className="inline-flex items-center gap-1.5 rounded-full border border-sand-200 bg-sand-50 px-2.5 py-0.5 text-xs font-medium text-stone-700 hover:border-sage-400 hover:text-sage-700 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+                className="inline-flex items-center gap-1.5 rounded-full border border-sand-200 bg-sand-50 px-2.5 py-0.5 text-xs font-medium text-stone-700 hover:border-sage-400 hover:text-sage-700 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:border-sage-500/60 dark:hover:text-sage-200"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-sage-600 dark:bg-sage-400" />
                 {c.title}

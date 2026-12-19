@@ -60,7 +60,7 @@ export default function SearchView({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-white">
+        <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-[#f3f1ec]">
           Search Topics
         </h1>
         <p className="mt-0.5 text-sm text-stone-500 dark:text-stone-400">
@@ -68,7 +68,7 @@ export default function SearchView({
         </p>
       </div>
 
-      <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+      <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
         <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-2">
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-stone-600 dark:text-stone-300">
@@ -82,7 +82,7 @@ export default function SearchView({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Type a topic name (e.g. Gossip, Dijkstra, Indexing)..."
-                className="w-full rounded-xl border border-sand-200 bg-sand-50 py-2.5 pl-9 pr-3 text-sm text-stone-900 outline-none focus:border-sage-600 focus:ring-2 focus:ring-sage-600/20 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-white"
+                className="w-full rounded-xl border border-sand-200 bg-sand-50 py-2.5 pl-9 pr-3 text-sm text-stone-900 outline-none focus:border-sage-600 focus:ring-2 focus:ring-sage-600/20 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-[#f3f1ec] dark:placeholder:text-stone-500 dark:focus:border-sage-400"
               />
             </div>
           </div>
@@ -105,7 +105,7 @@ export default function SearchView({
             className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
               subjectFilter === null
                 ? "bg-sage-600 text-white"
-                : "border border-sand-200 bg-sand-50 text-stone-600 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-300"
+                : "border border-sand-200 bg-sand-50 text-stone-600 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-300 dark:hover:bg-obsidian-700"
             }`}
           >
             All Subjects
@@ -118,7 +118,7 @@ export default function SearchView({
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
                 subjectFilter === s.id
                   ? "bg-sage-600 text-white"
-                  : "border border-sand-200 bg-sand-50 text-stone-600 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-300"
+                  : "border border-sand-200 bg-sand-50 text-stone-600 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-300 dark:hover:bg-obsidian-700"
               }`}
             >
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} />
@@ -148,8 +148,8 @@ export default function SearchView({
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-sand-300 bg-white p-10 text-center dark:border-sage-800 dark:bg-[#15201c]">
-          <h3 className="text-base font-bold text-stone-900 dark:text-white">No topics found</h3>
+        <div className="rounded-2xl border border-dashed border-sand-300 bg-white p-10 text-center dark:border-obsidian-700 dark:bg-obsidian-900">
+          <h3 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">No topics found</h3>
           <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
             Try another keyword or enable &ldquo;Also search inside concepts, study `.md` files, tags &amp; notes&rdquo;.
           </p>
@@ -158,8 +158,8 @@ export default function SearchView({
 
       {unified && (unified.concepts.length > 0 || unified.logs.length > 0) && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
-            <h3 className="mb-3 text-sm font-bold text-stone-900 dark:text-white">
+          <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
+            <h3 className="mb-3 text-sm font-bold text-stone-900 dark:text-[#f3f1ec]">
               Matching Concepts ({unified.concepts.length})
             </h3>
             {unified.concepts.length === 0 ? (
@@ -178,13 +178,13 @@ export default function SearchView({
                         studyMode: c.note_file || c.study_markdown ? "read" : "edit",
                       })
                     }
-                    className="flex w-full items-center justify-between rounded-xl border border-sand-200 bg-sand-50/70 px-3 py-2 text-left hover:border-sage-400 dark:border-sage-800 dark:bg-[#1a2823]"
+                    className="flex w-full items-center justify-between rounded-xl border border-sand-200 bg-sand-50/70 px-3 py-2 text-left hover:border-sage-400 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:hover:border-sage-500/60 dark:hover:bg-obsidian-800"
                   >
                     <div>
-                      <div className="text-sm font-semibold text-stone-900 dark:text-white">
+                      <div className="text-sm font-semibold text-stone-900 dark:text-[#f3f1ec]">
                         <HighlightMatch text={c.title} query={query} />
                       </div>
-                      <div className="text-xs text-stone-500">
+                      <div className="text-xs text-stone-500 dark:text-stone-400">
                         {c.subject_name} / {c.topic_name}
                       </div>
                     </div>
@@ -195,8 +195,8 @@ export default function SearchView({
             )}
           </div>
 
-          <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
-            <h3 className="mb-3 text-sm font-bold text-stone-900 dark:text-white">
+          <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
+            <h3 className="mb-3 text-sm font-bold text-stone-900 dark:text-[#f3f1ec]">
               Matching Daily Logs ({unified.logs.length})
             </h3>
             {unified.logs.length === 0 ? (
@@ -208,13 +208,13 @@ export default function SearchView({
                     key={l.id}
                     type="button"
                     onClick={() => onNavigate("daily", { date: l.learned_date })}
-                    className="flex w-full items-center justify-between rounded-xl border border-sand-200 bg-sand-50/70 px-3 py-2 text-left hover:border-sage-400 dark:border-sage-800 dark:bg-[#1a2823]"
+                    className="flex w-full items-center justify-between rounded-xl border border-sand-200 bg-sand-50/70 px-3 py-2 text-left hover:border-sage-400 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:hover:border-sage-500/60 dark:hover:bg-obsidian-800"
                   >
                     <div>
-                      <div className="text-sm font-semibold text-stone-900 dark:text-white">
+                      <div className="text-sm font-semibold text-stone-900 dark:text-[#f3f1ec]">
                         <HighlightMatch text={l.title} query={query} />
                       </div>
-                      <div className="font-mono text-xs text-stone-500">
+                      <div className="font-mono text-xs text-stone-500 dark:text-stone-400">
                         {l.learned_date} · {l.topic_name}
                       </div>
                     </div>

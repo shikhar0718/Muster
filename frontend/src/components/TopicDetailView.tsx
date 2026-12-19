@@ -88,10 +88,10 @@ export default function TopicDetailView({
   }, [topicId, refreshKey]);
 
   if (loading) {
-    return <div className="h-60 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-sage-900/50" />;
+    return <div className="h-60 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-obsidian-800" />;
   }
   if (error || !topic) {
-    return <div className="rounded-2xl bg-rose-50 p-5 text-sm text-rose-700">{error || "Not found"}</div>;
+    return <div className="rounded-2xl bg-rose-50 p-5 text-sm text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">{error || "Not found"}</div>;
   }
 
   const tags = (topic.tags || "")
@@ -190,7 +190,7 @@ export default function TopicDetailView({
             >
               {topic.subject_name}
             </span>
-            <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-white">
+            <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-[#f3f1ec]">
               {topic.name}
             </h1>
           </div>
@@ -202,7 +202,7 @@ export default function TopicDetailView({
               {tags.map((t) => (
                 <span
                   key={t}
-                  className="rounded-md border border-sand-200 bg-white px-2 py-0.5 text-xs text-stone-600 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-300"
+                  className="rounded-md border border-sand-200 bg-white px-2 py-0.5 text-xs text-stone-600 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-300"
                 >
                   #{t}
                 </span>
@@ -222,7 +222,7 @@ export default function TopicDetailView({
                 studyMode: topic.note_file || topic.notes?.trim() ? "read" : "edit",
               })
             }
-            className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-200"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
           >
             <BookOpen className="h-3.5 w-3.5 text-sage-600 dark:text-sage-400" />
             Study .md
@@ -230,7 +230,7 @@ export default function TopicDetailView({
           <button
             type="button"
             onClick={() => onEditTopic(topic)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-200"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
           >
             <Pencil className="h-3.5 w-3.5" />
             Edit
@@ -238,7 +238,7 @@ export default function TopicDetailView({
           <button
             type="button"
             onClick={() => onDeleteTopic(topic)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-400"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
           >
             <Trash2 className="h-3.5 w-3.5" />
             Delete
@@ -248,7 +248,7 @@ export default function TopicDetailView({
             onClick={() =>
               onOpenLogModal({ date: serverToday, subjectId: topic.subject_id, topicId: topic.id })
             }
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sage-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-sage-700"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-sage-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-sage-700 dark:hover:bg-sage-500"
           >
             <Plus className="h-3.5 w-3.5" />
             Log Learning
@@ -257,7 +257,7 @@ export default function TopicDetailView({
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-sand-200 pb-3 dark:border-sage-900">
+      <div className="flex flex-wrap gap-2 border-b border-sand-200 pb-3 dark:border-obsidian-700/80">
         {tabs.map(([id, label]) => (
           <button
             key={id}
@@ -266,7 +266,7 @@ export default function TopicDetailView({
             className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
               tab === id
                 ? "bg-sage-600 text-white shadow-xs"
-                : "border border-sand-200 bg-white text-stone-600 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-300"
+                : "border border-sand-200 bg-white text-stone-600 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-300 dark:hover:bg-obsidian-700"
             }`}
           >
             {label}
@@ -276,15 +276,15 @@ export default function TopicDetailView({
 
       {/* Concepts */}
       {(showAll || tab === "concepts") && (
-        <section className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+        <section className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
           <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-stone-900 dark:text-white">
+            <h2 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">
               Concepts ({topic.concepts.length})
             </h2>
             <button
               type="button"
               onClick={() => onOpenConceptModal(topic.id, null)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sage-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sage-700"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-sage-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sage-700 dark:hover:bg-sage-500"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Concept
@@ -298,23 +298,23 @@ export default function TopicDetailView({
               {topic.concepts.map((c) => (
                 <div
                   key={c.id}
-                  className="rounded-xl border border-sand-200 bg-sand-50/70 p-4 dark:border-sage-800 dark:bg-[#1a2823]"
+                  className="rounded-xl border border-sand-200 bg-sand-50/70 p-4 dark:border-obsidian-700 dark:bg-obsidian-800/75"
                 >
                   <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-base font-bold text-stone-900 dark:text-white">{c.title}</h3>
+                      <h3 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">{c.title}</h3>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
                         {c.log_date && (
                           <button
                             type="button"
                             onClick={() => onNavigate("daily", { date: c.log_date || undefined })}
-                            className="text-xs text-stone-500 hover:text-sage-700 dark:text-stone-400"
+                            className="text-xs text-stone-500 hover:text-sage-700 dark:text-stone-400 dark:hover:text-sage-300"
                           >
                             Learned on <span className="font-mono">{c.log_date}</span>
                           </button>
                         )}
                         {c.note_file && (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-sand-200 bg-white px-2 py-0.5 font-mono text-[11px] text-stone-600 dark:border-sage-700 dark:bg-[#15201c] dark:text-stone-300">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-sand-200 bg-white px-2 py-0.5 font-mono text-[11px] text-stone-600 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-stone-300">
                             <FileText className="h-3 w-3 text-sage-600 dark:text-sage-400" />
                             {c.note_file}
                           </span>
@@ -335,8 +335,8 @@ export default function TopicDetailView({
                         }
                         className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                           c.has_markdown
-                            ? "bg-sage-600 text-white hover:bg-sage-700"
-                            : "border border-sand-200 bg-white text-stone-700 hover:bg-sand-100 dark:border-sage-700 dark:bg-[#15201c] dark:text-stone-200"
+                            ? "bg-sage-600 text-white hover:bg-sage-700 dark:hover:bg-sage-500"
+                            : "border border-sand-200 bg-white text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-stone-200 dark:hover:bg-obsidian-700"
                         }`}
                       >
                         <BookOpen className="h-3.5 w-3.5" />
@@ -346,14 +346,14 @@ export default function TopicDetailView({
                       <button
                         type="button"
                         onClick={() => onOpenConceptModal(topic.id, c)}
-                        className="rounded-lg px-2 py-1 text-xs font-medium text-stone-600 hover:bg-sand-200/70 dark:text-stone-300 dark:hover:bg-sage-800"
+                        className="rounded-lg px-2 py-1 text-xs font-medium text-stone-600 hover:bg-sand-200/70 dark:text-stone-300 dark:hover:bg-obsidian-700"
                       >
                         Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => deleteConcept(c.id)}
-                        className="rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400"
+                        className="rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
                       >
                         ✕
                       </button>
@@ -367,7 +367,7 @@ export default function TopicDetailView({
                   )}
 
                   {c.example && (
-                    <pre className="mt-2.5 overflow-x-auto rounded-xl bg-[#18221e] p-3 font-mono text-xs text-[#eaf2ee]">
+                    <pre className="mt-2.5 overflow-x-auto rounded-xl border border-sage-800/30 bg-[#18221e] p-3 font-mono text-xs text-[#eaf2ee] dark:border-obsidian-700 dark:bg-[#0b0d0c]">
                       {c.example}
                     </pre>
                   )}
@@ -380,14 +380,14 @@ export default function TopicDetailView({
 
       {/* Notes */}
       {(showAll || tab === "notes") && (
-        <section className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+        <section className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-bold text-stone-900 dark:text-white">
+              <h2 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">
                 Topic Notes &amp; Reference Sheet
               </h2>
               {topic.note_file && (
-                <span className="rounded-md border border-sand-200 bg-sand-50 px-2 py-0.5 font-mono text-[11px] text-stone-600 dark:border-sage-700 dark:bg-[#1c2a25] dark:text-stone-300">
+                <span className="rounded-md border border-sand-200 bg-sand-50 px-2 py-0.5 font-mono text-[11px] text-stone-600 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-300">
                   {topic.note_file}
                 </span>
               )}
@@ -403,14 +403,14 @@ export default function TopicDetailView({
                     studyMode: topic.note_file || topic.notes?.trim() ? "read" : "edit",
                   })
                 }
-                className="rounded-xl border border-sand-200 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+                className="rounded-xl border border-sand-200 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
               >
                 {topic.note_file ? "Open & Study .md" : "Save as .md File"}
               </button>
               <button
                 type="button"
                 onClick={() => setEditingNotes(!editingNotes)}
-                className="rounded-xl border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-200"
+                className="rounded-xl border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
               >
                 {editingNotes ? "Cancel" : "Quick Edit"}
               </button>
@@ -423,13 +423,13 @@ export default function TopicDetailView({
                 value={notesDraft}
                 onChange={(e) => setNotesDraft(e.target.value)}
                 rows={10}
-                className="w-full rounded-xl border border-sand-200 bg-sand-50 p-3 font-mono text-sm text-stone-900 outline-none focus:border-sage-600 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-white"
+                className="w-full rounded-xl border border-sand-200 bg-sand-50 p-3 font-mono text-sm text-stone-900 outline-none focus:border-sage-600 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-[#f3f1ec]"
               />
               <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={saveNotes}
-                  className="rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700"
+                  className="rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700 dark:hover:bg-sage-500"
                 >
                   Save Notes
                 </button>
@@ -444,15 +444,15 @@ export default function TopicDetailView({
       {/* Resources & Related Topics */}
       {(showAll || tab === "links") && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <section className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+          <section className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-bold text-stone-900 dark:text-white">
+              <h2 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">
                 Related Resources ({topic.resources.length})
               </h2>
               <button
                 type="button"
                 onClick={() => onOpenResourceModal(topic.id)}
-                className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+                className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Resource
@@ -467,10 +467,10 @@ export default function TopicDetailView({
                   return (
                     <div
                       key={r.id}
-                      className="flex items-start justify-between gap-2 rounded-xl border border-sand-200 bg-sand-50/70 p-3 dark:border-sage-800 dark:bg-[#1a2823]"
+                      className="flex items-start justify-between gap-2 rounded-xl border border-sand-200 bg-sand-50/70 p-3 dark:border-obsidian-700 dark:bg-obsidian-800/75"
                     >
                       <div className="min-w-0">
-                        <span className="mr-2 rounded-full bg-sand-200 px-2 py-0.5 text-[10px] font-bold uppercase text-stone-700 dark:bg-sage-800 dark:text-stone-200">
+                        <span className="mr-2 rounded-full bg-sand-200 px-2 py-0.5 text-[10px] font-bold uppercase text-stone-700 dark:bg-obsidian-700 dark:text-stone-200">
                           {r.kind}
                         </span>
                         {url ? (
@@ -484,7 +484,7 @@ export default function TopicDetailView({
                             <ExternalLink className="h-3 w-3" />
                           </a>
                         ) : (
-                          <span className="text-sm font-semibold text-stone-800 dark:text-stone-100">
+                          <span className="text-sm font-semibold text-stone-800 dark:text-[#eceae4]">
                             {r.title}
                           </span>
                         )}
@@ -495,7 +495,7 @@ export default function TopicDetailView({
                       <button
                         type="button"
                         onClick={() => deleteResource(r.id)}
-                        className="rounded-lg px-2 py-0.5 text-xs text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+                        className="rounded-lg px-2 py-0.5 text-xs text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/15"
                       >
                         ✕
                       </button>
@@ -506,15 +506,15 @@ export default function TopicDetailView({
             )}
           </section>
 
-          <section className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+          <section className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-bold text-stone-900 dark:text-white">
+              <h2 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">
                 Related Topics ({topic.related_topics.length})
               </h2>
               <button
                 type="button"
                 onClick={() => onOpenLinkTopicModal(topic)}
-                className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+                className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
               >
                 <Link2 className="h-3.5 w-3.5" />
                 Link Topic
@@ -527,7 +527,7 @@ export default function TopicDetailView({
                 {topic.related_topics.map((rt) => (
                   <div
                     key={rt.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-sand-200 bg-sand-50/70 p-3 dark:border-sage-800 dark:bg-[#1a2823]"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-sand-200 bg-sand-50/70 p-3 dark:border-obsidian-700 dark:bg-obsidian-800/75"
                   >
                     <button
                       type="button"
@@ -541,7 +541,7 @@ export default function TopicDetailView({
                         >
                           {rt.subject_name}
                         </span>
-                        <span className="truncate text-sm font-semibold text-stone-800 hover:text-sage-700 dark:text-stone-100">
+                        <span className="truncate text-sm font-semibold text-stone-800 hover:text-sage-700 dark:text-[#eceae4] dark:hover:text-sage-300">
                           {rt.name}
                         </span>
                       </div>
@@ -554,7 +554,7 @@ export default function TopicDetailView({
                     <button
                       type="button"
                       onClick={() => unlinkTopic(rt.id)}
-                      className="rounded-lg px-2 py-0.5 text-xs text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+                      className="rounded-lg px-2 py-0.5 text-xs text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/15"
                     >
                       ✕
                     </button>
@@ -568,9 +568,9 @@ export default function TopicDetailView({
 
       {/* Learning History */}
       {(showAll || tab === "history") && (
-        <section className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+        <section className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-base font-bold text-stone-900 dark:text-white">
+            <h2 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">
               Daily Learning History ({topic.logs.length})
             </h2>
             <button
@@ -578,7 +578,7 @@ export default function TopicDetailView({
               onClick={() =>
                 onOpenLogModal({ date: serverToday, subjectId: topic.subject_id, topicId: topic.id })
               }
-              className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+              className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
             >
               <Plus className="h-3.5 w-3.5" />
               Log Session
@@ -591,19 +591,19 @@ export default function TopicDetailView({
               {topic.logs.map((log) => (
                 <div
                   key={log.id}
-                  className="rounded-xl border border-sand-200 bg-sand-50/70 p-3.5 dark:border-sage-800 dark:bg-[#1a2823]"
+                  className="rounded-xl border border-sand-200 bg-sand-50/70 p-3.5 dark:border-obsidian-700 dark:bg-obsidian-800/75"
                 >
                   <div className="mb-1 flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => onNavigate("daily", { date: log.learned_date })}
-                      className="rounded-lg border border-sand-200 bg-white px-2.5 py-0.5 font-mono text-xs font-bold text-stone-700 hover:border-sage-400 dark:border-sage-700 dark:bg-[#15201c] dark:text-stone-200"
+                      className="rounded-lg border border-sand-200 bg-white px-2.5 py-0.5 font-mono text-xs font-bold text-stone-700 hover:border-sage-400 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-stone-200 dark:hover:border-sage-500/60"
                     >
                       {log.learned_date}
                     </button>
-                    <strong className="text-sm text-stone-900 dark:text-white">{log.title}</strong>
+                    <strong className="text-sm text-stone-900 dark:text-[#f3f1ec]">{log.title}</strong>
                     {log.duration_minutes != null && (
-                      <span className="rounded-full bg-sand-200 px-2 py-0.5 text-[11px] font-medium text-stone-700 dark:bg-sage-800 dark:text-stone-200">
+                      <span className="rounded-full bg-sand-200 px-2 py-0.5 text-[11px] font-medium text-stone-700 dark:bg-obsidian-700 dark:text-stone-200">
                         {log.duration_minutes} min
                       </span>
                     )}

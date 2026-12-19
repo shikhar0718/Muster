@@ -84,10 +84,10 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-sand-200 bg-white shadow-2xl dark:border-sage-800 dark:bg-[#15201c]"
+        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-sand-200 bg-white shadow-2xl dark:border-obsidian-700 dark:bg-obsidian-900"
         onClick={(e) => e.stopPropagation()}
       >
-        <form onSubmit={handleSubmit} className="flex items-center border-b border-sand-200 px-4 dark:border-sage-800">
+        <form onSubmit={handleSubmit} className="flex items-center border-b border-sand-200 px-4 dark:border-obsidian-700">
           <Search className="h-4.5 w-4.5 text-stone-400" />
           <input
             type="text"
@@ -95,12 +95,12 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search topics by name, concepts, or daily logs..."
-            className="h-12 w-full bg-transparent px-3 text-sm text-stone-900 outline-none placeholder:text-stone-400 dark:text-stone-100"
+            className="h-12 w-full bg-transparent px-3 text-sm text-stone-900 outline-none placeholder:text-stone-400 dark:text-[#f3f1ec]"
           />
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-stone-400 hover:bg-sand-100 dark:hover:bg-sage-900"
+            className="rounded-lg p-1 text-stone-400 hover:bg-sand-100 dark:hover:bg-obsidian-800"
           >
             <X className="h-4 w-4" />
           </button>
@@ -111,7 +111,7 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
             <div className="px-3 py-6 text-center text-xs text-stone-500 dark:text-stone-400">
               Type a topic name (e.g., <span className="font-semibold">Graph</span>,{" "}
               <span className="font-semibold">Gossip</span>, <span className="font-semibold">Indexing</span>) or press{" "}
-              <kbd className="rounded border border-sand-300 px-1.5 py-0.5 text-[10px] dark:border-sage-700">Enter</kbd>{" "}
+              <kbd className="rounded border border-sand-300 px-1.5 py-0.5 text-[10px] dark:border-obsidian-600">Enter</kbd>{" "}
               for full search.
             </div>
           )}
@@ -133,7 +133,7 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
                         onClose();
                         onNavigate("topic", { topicId: t.id });
                       }}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-sand-100 dark:hover:bg-sage-900/60"
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-sand-100 dark:hover:bg-obsidian-800"
                     >
                       <span className="flex items-center gap-2">
                         <BookOpen className="h-4 w-4 text-sage-600 dark:text-sage-400" />
@@ -143,7 +143,7 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
                         >
                           {t.subject_name}
                         </span>
-                        <span className="font-semibold text-stone-800 dark:text-stone-100">
+                        <span className="font-semibold text-stone-800 dark:text-[#eceae4]">
                           <HighlightMatch text={t.name} query={query} />
                         </span>
                       </span>
@@ -171,11 +171,11 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
                           studyMode: c.note_file || c.study_markdown ? "read" : "edit",
                         });
                       }}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-sand-100 dark:hover:bg-sage-900/60"
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-sand-100 dark:hover:bg-obsidian-800"
                     >
                       <span className="flex items-center gap-2">
                         <FileText className="h-4 w-4 text-sage-600 dark:text-sage-400" />
-                        <span className="font-medium text-stone-800 dark:text-stone-100">
+                        <span className="font-medium text-stone-800 dark:text-[#eceae4]">
                           <HighlightMatch text={c.title} query={query} />
                         </span>
                         <span className="text-xs text-stone-400">in {c.topic_name}</span>
@@ -199,11 +199,11 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
                         onClose();
                         onNavigate("daily", { date: l.learned_date });
                       }}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-sand-100 dark:hover:bg-sage-900/60"
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-sand-100 dark:hover:bg-obsidian-800"
                     >
                       <span className="flex items-center gap-2">
                         <Calendar className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                        <span className="font-medium text-stone-800 dark:text-stone-100">
+                        <span className="font-medium text-stone-800 dark:text-[#eceae4]">
                           <HighlightMatch text={l.title} query={query} />
                         </span>
                       </span>
@@ -214,7 +214,7 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
               )}
 
               {results.topics.length === 0 && results.concepts.length === 0 && results.logs.length === 0 && (
-                <div className="px-3 py-6 text-center text-sm text-stone-500">
+                <div className="px-3 py-6 text-center text-sm text-stone-500 dark:text-stone-400">
                   No matches found for &ldquo;{query}&rdquo;
                 </div>
               )}
@@ -222,7 +222,7 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
               <button
                 type="button"
                 onClick={handleSubmit}
-                className="flex w-full items-center justify-center gap-1.5 border-t border-sand-200 py-2.5 text-xs font-semibold text-sage-700 hover:bg-sage-50 dark:border-sage-800 dark:text-sage-300 dark:hover:bg-sage-900/60"
+                className="flex w-full items-center justify-center gap-1.5 border-t border-sand-200 py-2.5 text-xs font-semibold text-sage-700 hover:bg-sage-50 dark:border-obsidian-700 dark:text-sage-300 dark:hover:bg-obsidian-800"
               >
                 Open full search page <ArrowRight className="h-3.5 w-3.5" />
               </button>

@@ -71,10 +71,10 @@ export default function DashboardView({
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-24 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-sage-900/50" />
+        <div className="h-24 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-obsidian-800" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-sage-900/50" />
+            <div key={i} className="h-28 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-obsidian-800" />
           ))}
         </div>
       </div>
@@ -94,12 +94,12 @@ export default function DashboardView({
   if (stats.subjects === 0 && stats.logs === 0) {
     return (
       <div className="space-y-6">
-        <div className="rounded-3xl border border-sage-200 bg-gradient-to-br from-sage-100 via-sage-50 to-sand-100 p-8 shadow-sm dark:border-sage-800 dark:from-sage-900 dark:via-[#172520] dark:to-[#1d2721]">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white/80 px-3 py-1 text-xs font-semibold text-sage-800 dark:border-sage-700 dark:bg-sage-800/70 dark:text-sage-200">
+        <div className="rounded-3xl border border-sage-200 bg-gradient-to-br from-sage-100 via-sage-50 to-sand-100 p-8 shadow-sm dark:border-obsidian-700 dark:from-[#17231e] dark:via-obsidian-900 dark:to-[#1d1b17]">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white/80 px-3 py-1 text-xs font-semibold text-sage-800 dark:border-sage-500/30 dark:bg-sage-500/15 dark:text-sage-200">
             <BookOpen className="h-3.5 w-3.5" />
             Personal Knowledge Base
           </div>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-stone-900 dark:text-stone-50">
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-stone-900 dark:text-[#f3f1ec]">
             Build your second brain, one day at a time.
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-stone-600 dark:text-stone-300">
@@ -109,7 +109,7 @@ export default function DashboardView({
             <button
               type="button"
               onClick={() => onOpenLogModal({ date: today })}
-              className="inline-flex items-center gap-2 rounded-xl bg-sage-600 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-sage-700"
+              className="inline-flex items-center gap-2 rounded-xl bg-sage-600 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-sage-700 dark:hover:bg-sage-500"
             >
               <Plus className="h-4 w-4" />
               Log Today&apos;s Learning
@@ -117,14 +117,14 @@ export default function DashboardView({
             <button
               type="button"
               onClick={onOpenSubjectModal}
-              className="inline-flex items-center gap-2 rounded-xl border border-sand-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-800 transition hover:bg-sand-50 dark:border-sage-700 dark:bg-sage-900/70 dark:text-stone-100"
+              className="inline-flex items-center gap-2 rounded-xl border border-sand-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-800 transition hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-100 dark:hover:bg-obsidian-700"
             >
               Create First Subject
             </button>
             <button
               type="button"
               onClick={onSeedSample}
-              className="inline-flex items-center gap-2 rounded-xl border border-sage-300 bg-sage-50/80 px-4 py-2.5 text-sm font-semibold text-sage-800 transition hover:bg-sage-100 dark:border-sage-700 dark:bg-sage-800/50 dark:text-sage-200"
+              className="inline-flex items-center gap-2 rounded-xl border border-sage-300 bg-sage-50/80 px-4 py-2.5 text-sm font-semibold text-sage-800 transition hover:bg-sage-100 dark:border-sage-500/35 dark:bg-sage-500/15 dark:text-sage-200 dark:hover:bg-sage-500/25"
             >
               Load Sample Data
             </button>
@@ -176,7 +176,7 @@ export default function DashboardView({
       {/* Header Banner */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-stone-50">
+          <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-[#f3f1ec]">
             Knowledge Dashboard
           </h1>
           <p className="mt-0.5 text-sm text-stone-500 dark:text-stone-400">
@@ -187,7 +187,7 @@ export default function DashboardView({
           <button
             type="button"
             onClick={() => onNavigate("daily", { date: today })}
-            className="inline-flex items-center gap-2 rounded-xl border border-sand-200 bg-white px-3.5 py-2 text-sm font-semibold text-stone-700 shadow-xs hover:bg-sand-50 dark:border-sage-800 dark:bg-[#15201c] dark:text-stone-200 dark:hover:bg-sage-900"
+            className="inline-flex items-center gap-2 rounded-xl border border-sand-200 bg-white px-3.5 py-2 text-sm font-semibold text-stone-700 shadow-xs hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
           >
             <CalendarDays className="h-4 w-4 text-sage-600 dark:text-sage-400" />
             Daily Journal
@@ -195,7 +195,7 @@ export default function DashboardView({
           <button
             type="button"
             onClick={() => onOpenLogModal({ date: today })}
-            className="inline-flex items-center gap-2 rounded-xl bg-sage-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-sage-700"
+            className="inline-flex items-center gap-2 rounded-xl bg-sage-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-sage-700 dark:hover:bg-sage-500"
           >
             <Plus className="h-4 w-4" />
             Log Today&apos;s Learning
@@ -210,13 +210,13 @@ export default function DashboardView({
             key={label}
             type="button"
             onClick={onClick}
-            className="flex items-start justify-between rounded-2xl border border-sand-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-sage-400 hover:shadow-md dark:border-sage-800 dark:bg-[#15201c] dark:hover:border-sage-500"
+            className="flex items-start justify-between rounded-2xl border border-sand-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-sage-400 hover:shadow-md dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-sage-500/70"
           >
             <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+              <div className="text-xs font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-400">
                 {label}
               </div>
-              <div className="mt-1.5 text-3xl font-extrabold tracking-tight text-stone-900 dark:text-white">
+              <div className="mt-1.5 text-3xl font-extrabold tracking-tight text-stone-900 dark:text-[#f3f1ec]">
                 {value}
               </div>
               <div className="mt-1 text-xs text-stone-500 dark:text-stone-400">{foot}</div>
@@ -229,11 +229,11 @@ export default function DashboardView({
       </div>
 
       {/* 28-day Learning Consistency Strip */}
-      <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+      <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 text-sage-600 dark:text-sage-400" />
-            <h2 className="text-sm font-bold text-stone-900 dark:text-white">
+            <h2 className="text-sm font-bold text-stone-900 dark:text-[#f3f1ec]">
               Last 28 Days Activity
             </h2>
           </div>
@@ -247,10 +247,10 @@ export default function DashboardView({
               count >= 3
                 ? "bg-sage-600 text-white"
                 : count === 2
-                ? "bg-sage-400 text-white"
+                ? "bg-sage-400 text-white dark:bg-sage-500"
                 : count === 1
-                ? "bg-sage-200 text-sage-900 dark:bg-sage-700/70 dark:text-sage-100"
-                : "bg-sand-100 text-stone-400 dark:bg-[#1c2a25] dark:text-stone-500";
+                ? "bg-sage-200 text-sage-900 dark:bg-sage-600/45 dark:text-sage-100"
+                : "bg-sand-100 text-stone-400 dark:bg-obsidian-800 dark:text-stone-400";
             return (
               <button
                 key={d}
@@ -269,17 +269,17 @@ export default function DashboardView({
       </div>
 
       {/* Today's Learning */}
-      <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+      <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-stone-900 dark:text-white">
+            <h2 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">
               Today&apos;s Learning <span className="font-mono text-xs text-stone-400">({today})</span>
             </h2>
           </div>
           <button
             type="button"
             onClick={() => onOpenLogModal({ date: today })}
-            className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+            className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Entry
@@ -306,7 +306,7 @@ export default function DashboardView({
             ))}
           </div>
         ) : (
-          <div className="rounded-xl border border-dashed border-sand-300 bg-sand-50/60 p-6 text-center dark:border-sage-800 dark:bg-[#192622]">
+          <div className="rounded-xl border border-dashed border-sand-300 bg-sand-50/60 p-6 text-center dark:border-obsidian-700 dark:bg-obsidian-850">
             <p className="text-sm text-stone-500 dark:text-stone-400">
               Nothing logged yet for today ({today}). Capture your first insight!
             </p>
@@ -316,9 +316,9 @@ export default function DashboardView({
 
       {/* Bottom 2-Col */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+        <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-base font-bold text-stone-900 dark:text-white">Recent Learning Days</h2>
+            <h2 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">Recent Learning Days</h2>
             <button
               type="button"
               onClick={() => onNavigate("daily", { date: today })}
@@ -336,17 +336,17 @@ export default function DashboardView({
                   key={d.date}
                   type="button"
                   onClick={() => onNavigate("daily", { date: d.date })}
-                  className="flex w-full items-center justify-between rounded-xl border border-sand-200 bg-sand-50/70 px-3.5 py-2.5 text-left transition hover:border-sage-400 hover:bg-sage-50/60 dark:border-sage-800 dark:bg-[#1c2a25] dark:hover:border-sage-600"
+                  className="flex w-full items-center justify-between rounded-xl border border-sand-200 bg-sand-50/70 px-3.5 py-2.5 text-left transition hover:border-sage-400 hover:bg-sage-50/60 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:hover:border-sage-500/60 dark:hover:bg-obsidian-800"
                 >
                   <div className="min-w-0">
-                    <div className="font-mono text-xs font-bold text-stone-900 dark:text-white">
+                    <div className="font-mono text-xs font-bold text-stone-900 dark:text-[#f3f1ec]">
                       {d.date}
                     </div>
                     <div className="truncate text-xs text-stone-500 dark:text-stone-400">
                       {d.topic_names}
                     </div>
                   </div>
-                  <span className="ml-3 shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-stone-600 shadow-2xs dark:bg-[#15201c] dark:text-stone-300">
+                  <span className="ml-3 shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-stone-600 shadow-2xs dark:bg-obsidian-900 dark:text-stone-300">
                     {d.entry_count} {d.entry_count === 1 ? "entry" : "entries"}
                   </span>
                 </button>
@@ -355,9 +355,9 @@ export default function DashboardView({
           )}
         </div>
 
-        <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-sage-800 dark:bg-[#15201c]">
+        <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-base font-bold text-stone-900 dark:text-white">Recently Active Topics</h2>
+            <h2 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">Recently Active Topics</h2>
             <button
               type="button"
               onClick={() => onNavigate("search")}
@@ -375,7 +375,7 @@ export default function DashboardView({
                   key={t.id}
                   type="button"
                   onClick={() => onNavigate("topic", { topicId: t.id })}
-                  className="flex w-full items-center justify-between rounded-xl border border-sand-200 bg-sand-50/70 px-3.5 py-2.5 text-left transition hover:border-sage-400 hover:bg-sage-50/60 dark:border-sage-800 dark:bg-[#1c2a25] dark:hover:border-sage-600"
+                  className="flex w-full items-center justify-between rounded-xl border border-sand-200 bg-sand-50/70 px-3.5 py-2.5 text-left transition hover:border-sage-400 hover:bg-sage-50/60 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:hover:border-sage-500/60 dark:hover:bg-obsidian-800"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span
@@ -384,7 +384,7 @@ export default function DashboardView({
                     >
                       {t.subject_name}
                     </span>
-                    <span className="truncate text-sm font-semibold text-stone-800 dark:text-stone-100">
+                    <span className="truncate text-sm font-semibold text-stone-800 dark:text-[#eceae4]">
                       {t.name}
                     </span>
                   </div>

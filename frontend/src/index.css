@@ -27,6 +27,14 @@
   --color-sand-700: #635036;
   --color-sand-800: #4b3d29;
   --color-sand-900: #33291c;
+
+  /* Balanced Charcoal Dark Surfaces (neutral warmth so sage & ochre accents pop) */
+  --color-obsidian-950: #0d0f0e;
+  --color-obsidian-900: #161917;
+  --color-obsidian-850: #1b1f1d;
+  --color-obsidian-800: #212623;
+  --color-obsidian-700: #2d3330;
+  --color-obsidian-600: #3d4440;
 }
 
 @layer base {
@@ -35,8 +43,12 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  html.dark {
+    color-scheme: dark;
+  }
+
   body {
-    @apply bg-sand-50 text-stone-900 dark:bg-[#101815] dark:text-stone-100;
+    @apply bg-sand-50 text-stone-900 dark:bg-obsidian-950 dark:text-[#eceae4];
   }
 
   button:not(:disabled),
@@ -46,7 +58,7 @@
 }
 
 .prose pre {
-  @apply rounded-xl bg-[#18221e] text-[#eaf2ee] border border-sage-800;
+  @apply rounded-xl border border-sage-800 bg-[#18221e] text-[#eaf2ee] dark:border-obsidian-700 dark:bg-[#0b0d0c];
 }
 
 .prose code::before,
@@ -55,5 +67,5 @@
 }
 
 .prose :not(pre) > code {
-  @apply rounded-md bg-sand-100 px-1.5 py-0.5 text-[0.85em] font-medium text-sage-800 dark:bg-sage-900 dark:text-sage-200;
+  @apply rounded-md bg-sand-100 px-1.5 py-0.5 text-[0.85em] font-medium text-sage-800 dark:bg-obsidian-800 dark:text-sage-300;
 }

@@ -179,7 +179,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex min-h-screen bg-sand-50 text-stone-900 dark:bg-[#101815] dark:text-stone-100">
+    <div className="flex min-h-screen bg-sand-50 text-stone-900 dark:bg-obsidian-950 dark:text-[#eceae4]">
       <Sidebar
         view={view}
         selectedSubjectId={selectedSubjectId}
@@ -211,12 +211,12 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Topbar */}
-        <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-3 border-b border-sand-200 bg-white/90 px-4 backdrop-blur-md dark:border-sage-900 dark:bg-[#15201c]/90 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-3 border-b border-sand-200 bg-white/90 px-4 backdrop-blur-md dark:border-obsidian-700/80 dark:bg-obsidian-900/90 sm:px-6">
           <div className="flex flex-1 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg p-1.5 text-stone-500 hover:bg-sand-100 dark:hover:bg-sage-900 lg:hidden"
+              className="rounded-lg p-1.5 text-stone-500 hover:bg-sand-100 dark:text-stone-300 dark:hover:bg-obsidian-800 lg:hidden"
               aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
@@ -225,13 +225,13 @@ export default function App() {
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="flex h-9 w-full max-w-md items-center justify-between rounded-xl border border-sand-200 bg-sand-50 px-3 text-left text-xs text-stone-500 transition hover:border-sage-400 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-400"
+              className="flex h-9 w-full max-w-md items-center justify-between rounded-xl border border-sand-200 bg-sand-50 px-3 text-left text-xs text-stone-500 transition hover:border-sage-400 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-400 dark:hover:border-sage-500/60 dark:hover:bg-obsidian-850"
             >
               <span className="flex items-center gap-2 truncate">
                 <Search className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">Search topics by name, concepts, or logs...</span>
               </span>
-              <kbd className="hidden rounded border border-sand-300 px-1.5 py-0.5 font-mono text-[10px] dark:border-sage-700 sm:inline">
+              <kbd className="hidden rounded border border-sand-300 px-1.5 py-0.5 font-mono text-[10px] dark:border-obsidian-600 dark:text-stone-300 sm:inline">
                 / or Ctrl+K
               </kbd>
             </button>
@@ -242,7 +242,7 @@ export default function App() {
               type="button"
               disabled={!serverToday}
               onClick={() => navigate("daily", { date: serverToday })}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-50 disabled:opacity-50 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-50 disabled:opacity-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700 dark:hover:border-obsidian-600"
             >
               <CalendarDays className="h-3.5 w-3.5 text-sage-600 dark:text-sage-400" />
               Today
@@ -250,7 +250,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setModal({ type: "topic", existing: null })}
-              className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-sage-800 dark:bg-[#1c2a25] dark:text-stone-200"
+              className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700 dark:hover:border-obsidian-600"
             >
               <Plus className="h-3.5 w-3.5" />
               Topic
@@ -261,8 +261,8 @@ export default function App() {
         {/* Main Content */}
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
           {bootError ? (
-            <div className="mx-auto mt-8 max-w-xl rounded-2xl border border-sand-200 bg-white p-6 shadow-sm dark:border-sage-800 dark:bg-[#15201c]">
-              <h2 className="text-lg font-bold text-stone-900 dark:text-white">
+            <div className="mx-auto mt-8 max-w-xl rounded-2xl border border-sand-200 bg-white p-6 shadow-sm dark:border-obsidian-700 dark:bg-obsidian-900">
+              <h2 className="text-lg font-bold text-stone-900 dark:text-[#f3f1ec]">
                 {bootError.includes("/api/time")
                   ? "Stale backend process running on port 8000"
                   : "Backend server error"}
@@ -272,7 +272,7 @@ export default function App() {
                   ? "An older server.py process is still listening on port 8000 without /api/time. Close the old terminal/python process, then start python server.py again."
                   : `The React UI could not initialize from the Python backend (${bootError}).`}
               </p>
-              <pre className="mt-3 rounded-xl bg-[#18221e] p-3 font-mono text-xs text-[#eaf2ee]">
+              <pre className="mt-3 rounded-xl border border-obsidian-700 bg-[#0b0d0c] p-3 font-mono text-xs text-[#eaf2ee]">
                 python server.py --open
               </pre>
               <button
@@ -295,6 +295,7 @@ export default function App() {
             <DailyJournalView
               selectedDate={selectedDate || serverToday}
               serverToday={serverToday}
+              theme={theme}
               refreshKey={refreshKey}
               onSelectDate={(d) => navigate("daily", { date: d })}
               onNavigate={navigate}
