@@ -28,7 +28,7 @@ class MarkdownNotesMixin:
             raise ValidationError("Markdown file path must reference a file.")
         return candidate
 
-    def _read_note_file_if_exists(self, rel_path: str) -> str | None:
+    def _read_note_with_stat(self, rel_path: str) -> tuple[str, int, int] | None:
         if not rel_path:
             return None
         try:
@@ -36,14 +36,80 @@ class MarkdownNotesMixin:
         except ValidationError:
             return None
         if target.is_file():
-            return target.read_text(encoding="utf-8")
+            st = target.stat()
+            return target.read_text(encoding="utf-8"), st.st_mtime_ns, st.st_size
         return None
 
-    def _write_note_file(self, rel_path: str, content: str) -> Path:
+    def _read_note_file_if_exists(self, rel_path: str) -> str | None:
+        loaded = self._read_note_with_stat(rel_path)
+        return loaded[0] if loaded is not None else None
+
+    def _write_note_file(self, rel_path: str, content: str) -> tuple[Path, int, int]:
         target = self.resolve_note_path(rel_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
-        return target
+        st = target.stat()
+        return target, st.st_mtime_ns, st.st_size
+
+    def sync_notes_from_disk(self) -> int:
+        """Sync externally edited .md files into SQLite & FTS5 using fast stat mtime/size checks."""
+        synced = 0
+        with self._sync_lock:  # type: ignore[attr-defined]
+            with self._connect() as conn:  # type: ignore[attr-defined]
+                topic_rows = conn.execute(
+                    "SELECT id, note_file, note_mtime_ns, note_size, notes FROM topics WHERE note_file != ''"
+                ).fetchall()
+                for row in topic_rows:
+                    rel_path = str(row["note_file"])
+                    try:
+                        target = self.resolve_note_path(rel_path)
+                    except ValidationError:
+                        continue
+                    if not target.is_file():
+                        continue
+                    st = target.stat()
+                    if st.st_mtime_ns == row["note_mtime_ns"] and st.st_size == row["note_size"]:
+                        continue
+                    disk_text = target.read_text(encoding="utf-8")
+                    if disk_text != row["notes"]:
+                        conn.execute(
+                            "UPDATE topics SET notes = ?, note_mtime_ns = ?, note_size = ? WHERE id = ?",
+                            (disk_text, st.st_mtime_ns, st.st_size, row["id"]),
+                        )
+                        synced += 1
+                    else:
+                        conn.execute(
+                            "UPDATE topics SET note_mtime_ns = ?, note_size = ? WHERE id = ?",
+                            (st.st_mtime_ns, st.st_size, row["id"]),
+                        )
+
+                concept_rows = conn.execute(
+                    "SELECT id, note_file, note_mtime_ns, note_size, study_markdown FROM concepts WHERE note_file != ''"
+                ).fetchall()
+                for row in concept_rows:
+                    rel_path = str(row["note_file"])
+                    try:
+                        target = self.resolve_note_path(rel_path)
+                    except ValidationError:
+                        continue
+                    if not target.is_file():
+                        continue
+                    st = target.stat()
+                    if st.st_mtime_ns == row["note_mtime_ns"] and st.st_size == row["note_size"]:
+                        continue
+                    disk_text = target.read_text(encoding="utf-8")
+                    if disk_text != row["study_markdown"]:
+                        conn.execute(
+                            "UPDATE concepts SET study_markdown = ?, note_mtime_ns = ?, note_size = ? WHERE id = ?",
+                            (disk_text, st.st_mtime_ns, st.st_size, row["id"]),
+                        )
+                        synced += 1
+                    else:
+                        conn.execute(
+                            "UPDATE concepts SET note_mtime_ns = ?, note_size = ? WHERE id = ?",
+                            (st.st_mtime_ns, st.st_size, row["id"]),
+                        )
+        return synced
 
     def _delete_note_file_if_unreferenced(self, rel_paths: str | list[str]) -> None:
         candidates = [rel_paths] if isinstance(rel_paths, str) else list(rel_paths)
@@ -308,16 +374,16 @@ class MarkdownNotesMixin:
                 subject_id=current["subject_id"],
             )
 
-        self._write_note_file(rel_path, content)
+        _, mtime_ns, size = self._write_note_file(rel_path, content)
         ts = now_iso()
         with self._connect() as conn:  # type: ignore[attr-defined]
             conn.execute(
                 """
                 UPDATE concepts
-                SET note_file = ?, study_markdown = ?, updated_at = ?
+                SET note_file = ?, study_markdown = ?, note_mtime_ns = ?, note_size = ?, updated_at = ?
                 WHERE id = ?
                 """,
-                (rel_path, content, ts, concept_id),
+                (rel_path, content, mtime_ns, size, ts, concept_id),
             )
             self._touch_topic(conn, current["topic_id"], ts)  # type: ignore[attr-defined]
         if old_rel_path and old_rel_path != rel_path:
@@ -373,16 +439,16 @@ class MarkdownNotesMixin:
                 subject_id=current["subject_id"],
             )
 
-        self._write_note_file(rel_path, content)
+        _, mtime_ns, size = self._write_note_file(rel_path, content)
         ts = now_iso()
         with self._connect() as conn:  # type: ignore[attr-defined]
             conn.execute(
                 """
                 UPDATE topics
-                SET note_file = ?, notes = ?, updated_at = ?
+                SET note_file = ?, notes = ?, note_mtime_ns = ?, note_size = ?, updated_at = ?
                 WHERE id = ?
                 """,
-                (rel_path, content, ts, topic_id),
+                (rel_path, content, mtime_ns, size, ts, topic_id),
             )
         if old_rel_path and old_rel_path != rel_path:
             self._delete_note_file_if_unreferenced(old_rel_path)

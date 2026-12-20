@@ -12,12 +12,17 @@ export function HighlightMatch({ text, query }: HighlightMatchProps) {
   const str = String(text || "");
   const q = (query || "").trim();
   if (!q) return <>{str}</>;
-  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const parts = str.split(new RegExp(`(${escaped})`, "ig"));
+  const rawTokens = Array.from(new Set(q.split(/\s+/).filter(Boolean))).sort(
+    (a, b) => b.length - a.length
+  );
+  if (rawTokens.length === 0) return <>{str}</>;
+  const tokenSet = new Set(rawTokens.map((t) => t.toLowerCase()));
+  const escaped = rawTokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const parts = str.split(new RegExp(`(${escaped.join("|")})`, "ig"));
   return (
     <>
       {parts.map((part, idx) =>
-        part.toLowerCase() === q.toLowerCase() ? (
+        tokenSet.has(part.toLowerCase()) ? (
           <mark
             key={idx}
             className="rounded bg-amber-200/80 px-0.5 text-stone-900 dark:bg-amber-400/30 dark:text-amber-200"
@@ -171,16 +176,27 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
                           studyMode: c.note_file || c.study_markdown ? "read" : "edit",
                         });
                       }}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-sand-100 dark:hover:bg-obsidian-800"
+                      className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-sand-100 dark:hover:bg-obsidian-800"
                     >
-                      <span className="flex items-center gap-2">
-                        <FileText className="h-4 w-4 text-sage-600 dark:text-sage-400" />
-                        <span className="font-medium text-stone-800 dark:text-[#eceae4]">
-                          <HighlightMatch text={c.title} query={query} />
+                      <span className="flex min-w-0 flex-1 items-start gap-2">
+                        <FileText className="mt-0.5 h-4 w-4 shrink-0 text-sage-600 dark:text-sage-400" />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-medium text-stone-800 dark:text-[#eceae4]">
+                              <HighlightMatch text={c.title} query={query} />
+                            </span>
+                            <span className="text-xs text-stone-400">in {c.topic_name}</span>
+                          </span>
+                          {c.match_snippet && (
+                            <span className="mt-0.5 block line-clamp-1 text-xs text-stone-500 dark:text-stone-400">
+                              <HighlightMatch text={c.match_snippet} query={query} />
+                            </span>
+                          )}
                         </span>
-                        <span className="text-xs text-stone-400">in {c.topic_name}</span>
                       </span>
-                      <span className="text-xs font-semibold text-sage-700 dark:text-sage-300">Study →</span>
+                      <span className="shrink-0 text-xs font-semibold text-sage-700 dark:text-sage-300">
+                        Study →
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -199,15 +215,22 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
                         onClose();
                         onNavigate("daily", { date: l.learned_date });
                       }}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-sand-100 dark:hover:bg-obsidian-800"
+                      className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-sand-100 dark:hover:bg-obsidian-800"
                     >
-                      <span className="flex items-center gap-2">
-                        <Calendar className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                        <span className="font-medium text-stone-800 dark:text-[#eceae4]">
-                          <HighlightMatch text={l.title} query={query} />
+                      <span className="flex min-w-0 flex-1 items-start gap-2">
+                        <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-medium text-stone-800 dark:text-[#eceae4]">
+                            <HighlightMatch text={l.title} query={query} />
+                          </span>
+                          {l.match_snippet && (
+                            <span className="mt-0.5 block line-clamp-1 text-xs text-stone-500 dark:text-stone-400">
+                              <HighlightMatch text={l.match_snippet} query={query} />
+                            </span>
+                          )}
                         </span>
                       </span>
-                      <span className="font-mono text-xs text-stone-400">{l.learned_date}</span>
+                      <span className="shrink-0 font-mono text-xs text-stone-400">{l.learned_date}</span>
                     </button>
                   ))}
                 </div>

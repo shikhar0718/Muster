@@ -43,13 +43,20 @@ class ConceptsMixin:
                 raise NotFoundError(f"Concept {concept_id} not found.")
             concept = dict(row)
             if concept.get("note_file"):
-                disk_c = self._read_note_file_if_exists(concept["note_file"])  # type: ignore[attr-defined]
-                if disk_c is not None and disk_c != concept["study_markdown"]:
-                    concept["study_markdown"] = disk_c
-                    conn.execute(
-                        "UPDATE concepts SET study_markdown = ? WHERE id = ?",
-                        (disk_c, concept_id),
-                    )
+                loaded = self._read_note_with_stat(concept["note_file"])  # type: ignore[attr-defined]
+                if loaded is not None:
+                    disk_c, mtime_ns, size = loaded
+                    if disk_c != concept["study_markdown"]:
+                        concept["study_markdown"] = disk_c
+                        conn.execute(
+                            "UPDATE concepts SET study_markdown = ?, note_mtime_ns = ?, note_size = ? WHERE id = ?",
+                            (disk_c, mtime_ns, size, concept_id),
+                        )
+                    elif mtime_ns != concept.get("note_mtime_ns") or size != concept.get("note_size"):
+                        conn.execute(
+                            "UPDATE concepts SET note_mtime_ns = ?, note_size = ? WHERE id = ?",
+                            (mtime_ns, size, concept_id),
+                        )
                 concept["abs_note_path"] = str(self.resolve_note_path(concept["note_file"]))  # type: ignore[attr-defined]
             else:
                 concept["abs_note_path"] = ""

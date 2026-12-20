@@ -8,7 +8,7 @@ from typing import Any
 from .config import VALID_RESOURCE_KINDS
 from .exceptions import NotFoundError, ValidationError
 from .external_time import now_iso
-from .utils import escape_like, normalize_tags
+from .utils import build_fts_query, clean_snippet, escape_like, normalize_tags
 
 
 class TopicsMixin:
@@ -60,26 +60,80 @@ class TopicsMixin:
             ]
         return topics
 
+    @staticmethod
+    def _fts_lookup(
+        conn: sqlite3.Connection,
+        sql: str,
+        fts_query: str | None,
+    ) -> dict[int, tuple[float, str]]:
+        if not fts_query:
+            return {}
+        out: dict[int, tuple[float, str]] = {}
+        for row in conn.execute(sql, (fts_query,)).fetchall():
+            out[int(row["doc_id"])] = (float(row["fts_rank"]), clean_snippet(row["match_snippet"]))
+        return out
+
     def search_topics(
         self,
         query: str,
         subject_id: int | None = None,
         include_content: bool = False,
+        *,
+        _sync_disk: bool = True,
     ) -> list[dict[str, Any]]:
-        """Search topics by name (ranked: exact > prefix > substring) and optionally content."""
+        """Search topics by name (ranked: exact > prefix > substring) and FTS5 content."""
         cleaned = (query or "").strip()
         if not cleaned:
             return self.list_topics(subject_id=subject_id)
 
+        if include_content and _sync_disk:
+            self.sync_notes_from_disk()  # type: ignore[attr-defined]
+
         escaped = escape_like(cleaned)
         like_any = f"%{escaped}%"
         like_prefix = f"{escaped}%"
+        fts_query = build_fts_query(cleaned) if include_content else None
 
-        where_parts: list[str] = []
-        where_params: list[Any] = []
-        if include_content:
-            where_parts.append(
-                """(
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            topic_fts = self._fts_lookup(
+                conn,
+                """
+                SELECT
+                    rowid AS doc_id,
+                    bm25(topics_fts, 5.0, 2.0, 2.0, 1.0) AS fts_rank,
+                    snippet(topics_fts, -1, '', '', ' ... ', 16) AS match_snippet
+                FROM topics_fts
+                WHERE topics_fts MATCH ?
+                """,
+                fts_query,
+            )
+            concept_fts_by_topic: dict[int, tuple[float, str]] = {}
+            if fts_query:
+                for row in conn.execute(
+                    """
+                    SELECT
+                        cx.topic_id AS topic_id,
+                        bm25(concepts_fts, 4.0, 2.0, 1.0, 1.0) AS fts_rank,
+                        snippet(concepts_fts, -1, '', '', ' ... ', 16) AS match_snippet
+                    FROM concepts_fts
+                    JOIN concepts cx ON cx.id = concepts_fts.rowid
+                    WHERE concepts_fts MATCH ?
+                    ORDER BY fts_rank ASC
+                    """,
+                    (fts_query,),
+                ).fetchall():
+                    tid = int(row["topic_id"])
+                    if tid not in concept_fts_by_topic:
+                        concept_fts_by_topic[tid] = (
+                            float(row["fts_rank"]),
+                            clean_snippet(row["match_snippet"]),
+                        )
+
+            where_parts: list[str] = []
+            where_params: list[Any] = []
+            if include_content:
+                fts_topic_ids = sorted(set(topic_fts) | set(concept_fts_by_topic))
+                like_content_clause = """(
                     t.name LIKE ? ESCAPE '\\'
                     OR t.summary LIKE ? ESCAPE '\\'
                     OR t.tags LIKE ? ESCAPE '\\'
@@ -94,88 +148,176 @@ class TopicsMixin:
                         )
                     )
                 )"""
-            )
-            where_params.extend([like_any] * 7)
-        else:
-            where_parts.append("t.name LIKE ? ESCAPE '\\'")
-            where_params.append(like_any)
+                where_params.extend([like_any] * 7)
+                if fts_topic_ids:
+                    placeholders = ",".join("?" for _ in fts_topic_ids)
+                    where_parts.append(f"(t.id IN ({placeholders}) OR {like_content_clause})")
+                    where_params = [*fts_topic_ids, *where_params]
+                else:
+                    where_parts.append(like_content_clause)
+            else:
+                where_parts.append("t.name LIKE ? ESCAPE '\\'")
+                where_params.append(like_any)
 
-        if subject_id is not None:
-            where_parts.append("t.subject_id = ?")
-            where_params.append(subject_id)
+            if subject_id is not None:
+                where_parts.append("t.subject_id = ?")
+                where_params.append(subject_id)
 
-        sql = f"""
-            SELECT
-                t.*,
-                s.name AS subject_name,
-                s.color AS subject_color,
-                COUNT(DISTINCT c.id) AS concept_count,
-                COUNT(DISTINCT CASE WHEN c.mastery = 'mastered' THEN c.id END) AS mastered_count,
-                COUNT(DISTINCT r.id) AS resource_count,
-                COUNT(DISTINCT l.id) AS log_count,
-                MAX(l.learned_date) AS last_learned_date,
-                CASE
-                    WHEN LOWER(t.name) = LOWER(?) THEN 0
-                    WHEN LOWER(t.name) LIKE LOWER(?) ESCAPE '\\' THEN 1
-                    WHEN LOWER(t.name) LIKE LOWER(?) ESCAPE '\\' THEN 2
-                    ELSE 3
-                END AS match_rank
-            FROM topics t
-            JOIN subjects s ON s.id = t.subject_id
-            LEFT JOIN concepts c ON c.topic_id = t.id
-            LEFT JOIN resources r ON r.topic_id = t.id
-            LEFT JOIN daily_logs l ON l.topic_id = t.id
-            WHERE {' AND '.join(where_parts)}
-            GROUP BY t.id
-            ORDER BY match_rank ASC, t.name COLLATE NOCASE ASC
-        """
-        full_params = [cleaned, like_prefix, like_any, *where_params]
-        with self._connect() as conn:  # type: ignore[attr-defined]
+            sql = f"""
+                SELECT
+                    t.*,
+                    s.name AS subject_name,
+                    s.color AS subject_color,
+                    COUNT(DISTINCT c.id) AS concept_count,
+                    COUNT(DISTINCT CASE WHEN c.mastery = 'mastered' THEN c.id END) AS mastered_count,
+                    COUNT(DISTINCT r.id) AS resource_count,
+                    COUNT(DISTINCT l.id) AS log_count,
+                    MAX(l.learned_date) AS last_learned_date,
+                    CASE
+                        WHEN LOWER(t.name) = LOWER(?) THEN 0
+                        WHEN LOWER(t.name) LIKE LOWER(?) ESCAPE '\\' THEN 1
+                        WHEN LOWER(t.name) LIKE LOWER(?) ESCAPE '\\' THEN 2
+                        ELSE 3
+                    END AS match_rank
+                FROM topics t
+                JOIN subjects s ON s.id = t.subject_id
+                LEFT JOIN concepts c ON c.topic_id = t.id
+                LEFT JOIN resources r ON r.topic_id = t.id
+                LEFT JOIN daily_logs l ON l.topic_id = t.id
+                WHERE {' AND '.join(where_parts)}
+                GROUP BY t.id
+                ORDER BY match_rank ASC, t.name COLLATE NOCASE ASC
+            """
+            full_params = [cleaned, like_prefix, like_any, *where_params]
             rows = conn.execute(sql, full_params).fetchall()
-            return [dict(r) for r in rows]
+
+        results: list[dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            tid = int(item["id"])
+            t_hit = topic_fts.get(tid)
+            c_hit = concept_fts_by_topic.get(tid)
+            t_rank = t_hit[0] if t_hit else 0.0
+            c_rank = c_hit[0] if c_hit else 0.0
+            item["match_snippet"] = (t_hit[1] if t_hit and t_hit[1] else "") or (
+                c_hit[1] if c_hit and c_hit[1] else ""
+            )
+            item["_fts_score"] = min(t_rank, c_rank)
+            results.append(item)
+
+        if include_content and fts_query:
+            results.sort(key=lambda item: (item["match_rank"], item["_fts_score"], item["name"].lower()))
+        for item in results:
+            item.pop("_fts_score", None)
+        return results
 
     def search_all(self, query: str) -> dict[str, Any]:
-        """Search across topics (by name), concepts, subjects, and daily logs."""
+        """Search across topics, concepts, subjects, and daily logs using FTS5 + disk sync."""
         cleaned = (query or "").strip()
         if not cleaned:
             return {"query": "", "topics": [], "concepts": [], "logs": [], "subjects": []}
 
+        self.sync_notes_from_disk()  # type: ignore[attr-defined]
+
         like_any = f"%{escape_like(cleaned)}%"
-        topics_by_name = self.search_topics(cleaned, include_content=False)
-        topics_expanded = self.search_topics(cleaned, include_content=True)
+        fts_query = build_fts_query(cleaned)
+        topics_by_name = self.search_topics(cleaned, include_content=False, _sync_disk=False)
+        topics_expanded = self.search_topics(cleaned, include_content=True, _sync_disk=False)
         seen_topic_ids = {t["id"] for t in topics_by_name}
         extra_topics = [t for t in topics_expanded if t["id"] not in seen_topic_ids]
 
         with self._connect() as conn:  # type: ignore[attr-defined]
+            concept_fts = self._fts_lookup(
+                conn,
+                """
+                SELECT
+                    rowid AS doc_id,
+                    bm25(concepts_fts, 4.0, 2.0, 1.0, 1.0) AS fts_rank,
+                    snippet(concepts_fts, -1, '', '', ' ... ', 16) AS match_snippet
+                FROM concepts_fts
+                WHERE concepts_fts MATCH ?
+                """,
+                fts_query,
+            )
+            log_fts = self._fts_lookup(
+                conn,
+                """
+                SELECT
+                    rowid AS doc_id,
+                    bm25(daily_logs_fts, 3.0, 1.0, 2.0) AS fts_rank,
+                    snippet(daily_logs_fts, -1, '', '', ' ... ', 16) AS match_snippet
+                FROM daily_logs_fts
+                WHERE daily_logs_fts MATCH ?
+                """,
+                fts_query,
+            )
+            subject_fts = self._fts_lookup(
+                conn,
+                """
+                SELECT rowid AS doc_id, bm25(subjects_fts, 3.0, 1.0) AS fts_rank, '' AS match_snippet
+                FROM subjects_fts
+                WHERE subjects_fts MATCH ?
+                """,
+                fts_query,
+            )
+
+            c_like = (
+                "c.title LIKE ? ESCAPE '\\' OR c.explanation LIKE ? ESCAPE '\\' "
+                "OR c.example LIKE ? ESCAPE '\\' OR c.study_markdown LIKE ? ESCAPE '\\'"
+            )
+            c_where = (
+                f"(c.id IN ({','.join('?' for _ in concept_fts)}) OR {c_like})"
+                if concept_fts
+                else c_like
+            )
+            c_params = [like_any, *concept_fts.keys(), like_any, like_any, like_any, like_any]
             concepts = [
                 dict(r)
                 for r in conn.execute(
-                    """
+                    f"""
                     SELECT
                         c.*,
                         t.name AS topic_name,
                         t.subject_id,
                         s.name AS subject_name,
-                        s.color AS subject_color
+                        s.color AS subject_color,
+                        CASE WHEN LOWER(c.title) LIKE LOWER(?) ESCAPE '\\' THEN 0 ELSE 1 END AS title_rank
                     FROM concepts c
                     JOIN topics t ON t.id = c.topic_id
                     JOIN subjects s ON s.id = t.subject_id
-                    WHERE c.title LIKE ? ESCAPE '\\'
-                       OR c.explanation LIKE ? ESCAPE '\\'
-                       OR c.example LIKE ? ESCAPE '\\'
-                       OR c.study_markdown LIKE ? ESCAPE '\\'
-                    ORDER BY
-                        CASE WHEN LOWER(c.title) LIKE LOWER(?) ESCAPE '\\' THEN 0 ELSE 1 END,
-                        c.title COLLATE NOCASE ASC
+                    WHERE {c_where}
+                    ORDER BY title_rank ASC, c.title COLLATE NOCASE ASC
                     LIMIT 50
                     """,
-                    (like_any, like_any, like_any, like_any, like_any),
+                    c_params,
                 ).fetchall()
             ]
+            for c_item in concepts:
+                hit = concept_fts.get(int(c_item["id"]))
+                c_item["match_snippet"] = hit[1] if hit else ""
+                c_item["_score"] = hit[0] if hit else 0.0
+            if concept_fts:
+                concepts.sort(
+                    key=lambda item: (item["title_rank"], item["_score"], item["title"].lower())
+                )
+            for c_item in concepts:
+                c_item.pop("title_rank", None)
+                c_item.pop("_score", None)
+
+            l_like = (
+                "l.title LIKE ? ESCAPE '\\' OR l.notes LIKE ? ESCAPE '\\' "
+                "OR l.concepts_summary LIKE ? ESCAPE '\\'"
+            )
+            l_where = (
+                f"(l.id IN ({','.join('?' for _ in log_fts)}) OR {l_like})"
+                if log_fts
+                else l_like
+            )
+            l_params = [*log_fts.keys(), like_any, like_any, like_any]
             logs = [
                 dict(r)
                 for r in conn.execute(
-                    """
+                    f"""
                     SELECT
                         l.*,
                         t.name AS topic_name,
@@ -185,24 +327,39 @@ class TopicsMixin:
                     FROM daily_logs l
                     JOIN topics t ON t.id = l.topic_id
                     JOIN subjects s ON s.id = t.subject_id
-                    WHERE l.title LIKE ? ESCAPE '\\'
-                       OR l.notes LIKE ? ESCAPE '\\'
-                       OR l.concepts_summary LIKE ? ESCAPE '\\'
+                    WHERE {l_where}
                     ORDER BY l.learned_date DESC, l.id DESC
                     LIMIT 50
                     """,
-                    (like_any, like_any, like_any),
+                    l_params,
                 ).fetchall()
             ]
+            for l_item in logs:
+                hit = log_fts.get(int(l_item["id"]))
+                l_item["match_snippet"] = hit[1] if hit else ""
+                l_item["_score"] = hit[0] if hit else 0.0
+            if log_fts:
+                logs.sort(
+                    key=lambda item: (
+                        item["_score"],
+                        -int(item["learned_date"].replace("-", "")),
+                        -int(item["id"]),
+                    )
+                )
+            for l_item in logs:
+                l_item.pop("_score", None)
+
+            s_like = "name LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\'"
+            s_where = (
+                f"(id IN ({','.join('?' for _ in subject_fts)}) OR {s_like})"
+                if subject_fts
+                else s_like
+            )
             subjects = [
                 dict(r)
                 for r in conn.execute(
-                    """
-                    SELECT * FROM subjects
-                    WHERE name LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\'
-                    ORDER BY name COLLATE NOCASE ASC
-                    """,
-                    (like_any, like_any),
+                    f"SELECT * FROM subjects WHERE {s_where} ORDER BY name COLLATE NOCASE ASC",
+                    [*subject_fts.keys(), like_any, like_any],
                 ).fetchall()
             ]
 
@@ -234,10 +391,20 @@ class TopicsMixin:
             topic = dict(row)
 
             if topic.get("note_file"):
-                disk_text = self._read_note_file_if_exists(topic["note_file"])  # type: ignore[attr-defined]
-                if disk_text is not None and disk_text != topic["notes"]:
-                    topic["notes"] = disk_text
-                    conn.execute("UPDATE topics SET notes = ? WHERE id = ?", (disk_text, topic_id))
+                loaded = self._read_note_with_stat(topic["note_file"])  # type: ignore[attr-defined]
+                if loaded is not None:
+                    disk_text, mtime_ns, size = loaded
+                    if disk_text != topic["notes"]:
+                        topic["notes"] = disk_text
+                        conn.execute(
+                            "UPDATE topics SET notes = ?, note_mtime_ns = ?, note_size = ? WHERE id = ?",
+                            (disk_text, mtime_ns, size, topic_id),
+                        )
+                    elif mtime_ns != topic.get("note_mtime_ns") or size != topic.get("note_size"):
+                        conn.execute(
+                            "UPDATE topics SET note_mtime_ns = ?, note_size = ? WHERE id = ?",
+                            (mtime_ns, size, topic_id),
+                        )
                 topic["abs_note_path"] = str(self.resolve_note_path(topic["note_file"]))  # type: ignore[attr-defined]
             else:
                 topic["abs_note_path"] = ""
@@ -257,13 +424,20 @@ class TopicsMixin:
             ]
             for c in raw_concepts:
                 if c.get("note_file"):
-                    disk_c = self._read_note_file_if_exists(c["note_file"])  # type: ignore[attr-defined]
-                    if disk_c is not None and disk_c != c["study_markdown"]:
-                        c["study_markdown"] = disk_c
-                        conn.execute(
-                            "UPDATE concepts SET study_markdown = ? WHERE id = ?",
-                            (disk_c, c["id"]),
-                        )
+                    loaded_c = self._read_note_with_stat(c["note_file"])  # type: ignore[attr-defined]
+                    if loaded_c is not None:
+                        disk_c, mtime_ns, size = loaded_c
+                        if disk_c != c["study_markdown"]:
+                            c["study_markdown"] = disk_c
+                            conn.execute(
+                                "UPDATE concepts SET study_markdown = ?, note_mtime_ns = ?, note_size = ? WHERE id = ?",
+                                (disk_c, mtime_ns, size, c["id"]),
+                            )
+                        elif mtime_ns != c.get("note_mtime_ns") or size != c.get("note_size"):
+                            conn.execute(
+                                "UPDATE concepts SET note_mtime_ns = ?, note_size = ? WHERE id = ?",
+                                (mtime_ns, size, c["id"]),
+                            )
                     c["abs_note_path"] = str(self.resolve_note_path(c["note_file"]))  # type: ignore[attr-defined]
                 else:
                     c["abs_note_path"] = ""
@@ -422,7 +596,12 @@ class TopicsMixin:
                     f"Topic '{new_name}' already exists in the selected subject."
                 ) from exc
         if notes is not None and current.get("note_file"):
-            self._write_note_file(current["note_file"], new_notes)  # type: ignore[attr-defined]
+            _, mtime_ns, size = self._write_note_file(current["note_file"], new_notes)  # type: ignore[attr-defined]
+            with self._connect() as conn:  # type: ignore[attr-defined]
+                conn.execute(
+                    "UPDATE topics SET note_mtime_ns = ?, note_size = ? WHERE id = ?",
+                    (mtime_ns, size, topic_id),
+                )
         return self.get_topic(topic_id)
 
     def delete_topic(self, topic_id: int) -> None:

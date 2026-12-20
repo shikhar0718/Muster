@@ -134,3 +134,56 @@ class MarkdownNotesTests(BaseKBTestCase):
         self.kb.delete_subject(hld["id"])
         self.assertFalse(p_repl.exists())
         self.assertFalse((self.kb.notes_dir / "HLD").exists())
+
+    def test_external_disk_edits_indexed_immediately_by_fts5_search(self) -> None:
+        hld = self.kb.create_subject("HLD", "Distributed Systems")
+        comm = self.kb.create_topic(hld["id"], "Membership Protocols")
+        topic_doc = self.kb.save_topic_markdown(comm["id"], "# Membership\n\nInitial overview.")
+        gossip = self.kb.add_concept(
+            comm["id"],
+            "SWIM Protocol",
+            explanation="Weakly consistent infection-style process group.",
+            create_note_file=True,
+        )
+        concept_path = Path(gossip["abs_note_path"])
+        topic_path = Path(topic_doc["abs_path"])
+
+        # Simulate external edits directly on disk (e.g. VS Code) WITHOUT opening the topic/concept first
+        concept_path.write_text(
+            "# SWIM Protocol\n\nSuspicion subprotocol prevents false failure detection across multi-rack clusters.\n",
+            encoding="utf-8",
+        )
+        topic_path.write_text(
+            "# Membership\n\nCombines failure detectors with piggybacked dissemination waves.\n",
+            encoding="utf-8",
+        )
+
+        # Multi-word non-adjacent FTS5 query must match externally edited concept .md immediately
+        topic_hits = self.kb.search_topics("suspicion clusters", include_content=True)
+        self.assertEqual([t["name"] for t in topic_hits], ["Membership Protocols"])
+        self.assertTrue(topic_hits[0]["match_snippet"])
+        self.assertIn("Suspicion", topic_hits[0]["match_snippet"])
+
+        # Multi-word query hitting topic .md edited on disk must match in search_all immediately
+        unified = self.kb.search_all("failure piggybacked")
+        self.assertEqual([t["name"] for t in unified["related_topics_by_content"]], ["Membership Protocols"])
+
+        # Direct concept search returns FTS5 snippet too
+        unified_c = self.kb.search_all("suspicion clusters")
+        self.assertEqual(len(unified_c["concepts"]), 1)
+        self.assertEqual(unified_c["concepts"][0]["id"], gossip["id"])
+        self.assertIn("Suspicion", unified_c["concepts"][0]["match_snippet"])
+
+        # Edit topic .md again and confirm old deleted phrase no longer falsely matches
+        topic_path.write_text("# Membership\n\nCompletely rewritten heartbeating notes.\n", encoding="utf-8")
+        stale = self.kb.search_topics("piggybacked", include_content=True)
+        self.assertEqual(stale, [])
+        fresh = self.kb.search_topics("heartbeating", include_content=True)
+        self.assertEqual([t["name"] for t in fresh], ["Membership Protocols"])
+
+        # Rebuild/migration on an already-populated DB works seamlessly on re-init
+        reopened = self.kb.__class__(self.db_path, notes_dir=self.kb.notes_dir)
+        self.assertEqual(
+            [t["name"] for t in reopened.search_topics("heartbeating", include_content=True)],
+            ["Membership Protocols"],
+        )

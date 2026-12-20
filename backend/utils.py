@@ -33,3 +33,21 @@ def slugify_filename(name: str) -> str:
     slug = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", name.strip())
     slug = re.sub(r"\s+", " ", slug).strip(". ")
     return slug or "untitled"
+
+
+def build_fts_query(raw_query: str) -> str | None:
+    """Convert raw user search text into a safe SQLite FTS5 prefix-AND query."""
+    cleaned = (raw_query or "").strip()
+    if not cleaned or any(ch in cleaned for ch in ("%", "_", "\\")):
+        return None
+    tokens = re.findall(r"\w+", cleaned, flags=re.UNICODE)
+    if not tokens:
+        return None
+    return " ".join(f'"{tok}"*' for tok in tokens)
+
+
+def clean_snippet(text: str | None) -> str:
+    """Collapse internal whitespace/newlines in an FTS5 snippet."""
+    if not text:
+        return ""
+    return re.sub(r"\s+", " ", text).strip()

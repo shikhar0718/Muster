@@ -106,6 +106,8 @@ def cmd_search(args: argparse.Namespace, kb: KnowledgeBase) -> int:
         )
         if t["summary"]:
             print(f"      {t['summary']}")
+        if args.content and t.get("match_snippet"):
+            print(f"      Match: {t['match_snippet']}")
     return 0
 
 

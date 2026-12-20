@@ -85,6 +85,12 @@ export function TopicCard({ topic, highlightQuery = "", onOpenTopic }: TopicCard
           {topic.summary || "No summary added yet."}
         </p>
 
+        {topic.match_snippet && highlightQuery && (
+          <p className="mt-2 line-clamp-2 rounded-lg border border-sand-200 bg-sand-50/80 px-2.5 py-1.5 text-[11px] leading-relaxed text-stone-600 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:text-stone-300">
+            <HighlightMatch text={topic.match_snippet} query={highlightQuery} />
+          </p>
+        )}
+
         {tags.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {tags.slice(0, 4).map((tag) => (

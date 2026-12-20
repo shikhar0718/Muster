@@ -178,15 +178,20 @@ export default function SearchView({
                         studyMode: c.note_file || c.study_markdown ? "read" : "edit",
                       })
                     }
-                    className="flex w-full items-center justify-between rounded-xl border border-sand-200 bg-sand-50/70 px-3 py-2 text-left hover:border-sage-400 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:hover:border-sage-500/60 dark:hover:bg-obsidian-800"
+                    className="flex w-full items-start justify-between gap-2 rounded-xl border border-sand-200 bg-sand-50/70 px-3 py-2 text-left hover:border-sage-400 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:hover:border-sage-500/60 dark:hover:bg-obsidian-800"
                   >
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="text-sm font-semibold text-stone-900 dark:text-[#f3f1ec]">
                         <HighlightMatch text={c.title} query={query} />
                       </div>
                       <div className="text-xs text-stone-500 dark:text-stone-400">
                         {c.subject_name} / {c.topic_name}
                       </div>
+                      {c.match_snippet && (
+                        <p className="mt-1 line-clamp-2 text-xs text-stone-600 dark:text-stone-300">
+                          <HighlightMatch text={c.match_snippet} query={query} />
+                        </p>
+                      )}
                     </div>
                     <MasteryBadge mastery={c.mastery} />
                   </button>
@@ -210,13 +215,18 @@ export default function SearchView({
                     onClick={() => onNavigate("daily", { date: l.learned_date })}
                     className="flex w-full items-center justify-between rounded-xl border border-sand-200 bg-sand-50/70 px-3 py-2 text-left hover:border-sage-400 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:hover:border-sage-500/60 dark:hover:bg-obsidian-800"
                   >
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="text-sm font-semibold text-stone-900 dark:text-[#f3f1ec]">
                         <HighlightMatch text={l.title} query={query} />
                       </div>
                       <div className="font-mono text-xs text-stone-500 dark:text-stone-400">
                         {l.learned_date} · {l.topic_name}
                       </div>
+                      {l.match_snippet && (
+                        <p className="mt-1 line-clamp-2 text-xs text-stone-600 dark:text-stone-300">
+                          <HighlightMatch text={l.match_snippet} query={query} />
+                        </p>
+                      )}
                     </div>
                   </button>
                 ))}

@@ -37,6 +37,7 @@ export interface Topic {
   tags?: string;
   notes?: string;
   note_file?: string | null;
+  match_snippet?: string;
   concept_count: number;
   mastered_count: number;
   resource_count: number;
@@ -62,6 +63,7 @@ export interface Concept {
   topic_name?: string;
   subject_name?: string;
   subject_color?: string;
+  match_snippet?: string;
 }
 
 export interface Resource {
@@ -95,6 +97,7 @@ export interface DailyLog {
   concepts_summary?: string;
   duration_minutes?: number | null;
   linked_concepts?: Concept[];
+  match_snippet?: string;
 }
 
 export interface TopicDetail extends Topic {
