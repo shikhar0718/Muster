@@ -3,6 +3,9 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import MarkdownRenderer, {
   extractMarkdownHeadings,
+  inspectMarkdownRenderSafety,
+  MAX_RICH_RENDER_CHARS,
+  MAX_SAFE_LINE_CHARS,
   stripInlineMarkdown,
 } from "../components/common/MarkdownRenderer";
 import StudyView from "../views/StudyView";
@@ -99,5 +102,38 @@ describe("Markdown rendering, TOC extraction, and unsaved editor guard", () => {
     const lastArg = onUnsavedChange.mock.calls.at(-1)?.[0];
     expect(lastArg).not.toBeNull();
     expect(lastArg?.label).toContain("Eigenvalues");
+  });
+
+  it("switches ultra-long single-line blobs and oversized notes to safe plain-text preview without stalling", async () => {
+    const user = userEvent.setup();
+    const hydrationDump = `{"auth":"https://chatgpt.com","script":"$RC=1","pad":"${"x".repeat(
+      MAX_SAFE_LINE_CHARS + 65_000
+    )}"}`;
+    const noteWithBlob = `# Express Response\n\nNormal intro paragraph.\n\n${hydrationDump}`;
+
+    expect(inspectMarkdownRenderSafety(noteWithBlob)).toMatchObject({
+      unsafe: true,
+      reason: "long_line",
+    });
+    expect(extractMarkdownHeadings(noteWithBlob)).toEqual([]);
+
+    const t0 = performance.now();
+    render(<MarkdownRenderer content={noteWithBlob} />);
+    expect(performance.now() - t0).toBeLessThan(1000);
+
+    expect(
+      screen.getByText(/Safe plain-text view active to keep the browser responsive/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Normal intro paragraph/i)).toBeInTheDocument();
+
+    const expandBtn = screen.getByRole("button", { name: /Show Full Raw Text/i });
+    await user.click(expandBtn);
+    expect(screen.getByRole("button", { name: /Collapse Raw Text/i })).toBeInTheDocument();
+
+    const hugeMultiLine = `${"# Line\n".repeat(Math.ceil((MAX_RICH_RENDER_CHARS + 1024) / 7))}`;
+    expect(inspectMarkdownRenderSafety(hugeMultiLine)).toMatchObject({
+      unsafe: true,
+      reason: "length",
+    });
   });
 });

@@ -1,12 +1,48 @@
-import { isValidElement, useMemo, useState, type ReactNode } from "react";
+import { isValidElement, useEffect, useMemo, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import { Check, Copy } from "lucide-react";
+import { AlertTriangle, Check, Copy } from "lucide-react";
 import { apiUrl, copyText, safeUrl } from "../../lib/api";
 import MermaidBlock from "./MermaidBlock";
+
+export const MAX_RICH_RENDER_CHARS = 150_000;
+export const MAX_SAFE_LINE_CHARS = 8_000;
+const SAFE_PLAIN_PREVIEW_CHARS = 60_000;
+
+export interface MarkdownSafetyReport {
+  unsafe: boolean;
+  reason: "length" | "long_line" | null;
+  totalChars: number;
+  maxLineChars: number;
+}
+
+/** Detect oversized notes or huge single-line blobs that can stall Markdown/GFM/math parsers. */
+export function inspectMarkdownRenderSafety(raw?: string | null): MarkdownSafetyReport {
+  const text = String(raw || "");
+  const totalChars = text.length;
+  if (totalChars === 0) {
+    return { unsafe: false, reason: null, totalChars: 0, maxLineChars: 0 };
+  }
+  let maxLineChars = 0;
+  let start = 0;
+  while (start < totalChars) {
+    const nl = text.indexOf("\n", start);
+    const end = nl === -1 ? totalChars : nl;
+    const lineLen = end - start;
+    if (lineLen > maxLineChars) maxLineChars = lineLen;
+    if (lineLen > MAX_SAFE_LINE_CHARS) {
+      return { unsafe: true, reason: "long_line", totalChars, maxLineChars };
+    }
+    start = end + 1;
+  }
+  if (totalChars > MAX_RICH_RENDER_CHARS) {
+    return { unsafe: true, reason: "length", totalChars, maxLineChars };
+  }
+  return { unsafe: false, reason: null, totalChars, maxLineChars };
+}
 
 export interface MarkdownHeading {
   level: number;
@@ -52,7 +88,7 @@ export function headingSlug(text: string, index: number): string {
 }
 
 export function extractMarkdownHeadings(raw?: string | null): MarkdownHeading[] {
-  if (!raw) return [];
+  if (!raw || inspectMarkdownRenderSafety(raw).unsafe) return [];
   const lines = String(raw).replace(/\r\n/g, "\n").split("\n");
   const headings: MarkdownHeading[] = [];
   let inFence = false;
@@ -75,7 +111,7 @@ export function extractMarkdownHeadings(raw?: string | null): MarkdownHeading[] 
         continue;
       }
     }
-    if (inFence) continue;
+    if (inFence || trimmed.length > 1000) continue;
 
     const m = trimmed.match(/^(#{1,3})\s+(.+)$/);
     if (m) {
@@ -148,12 +184,65 @@ export default function MarkdownRenderer({
   className = "",
 }: MarkdownRendererProps) {
   const text = (content || "").trim();
+  const [showFullRaw, setShowFullRaw] = useState(false);
 
+  const safety = useMemo(() => inspectMarkdownRenderSafety(text), [text]);
   const headingCounter = useMemo(() => ({ count: 0 }), [text]);
   headingCounter.count = 0;
 
+  useEffect(() => {
+    setShowFullRaw(false);
+  }, [text]);
+
   if (!text) {
     return <p className="text-sm text-stone-400 dark:text-stone-500">No notes yet.</p>;
+  }
+
+  if (safety.unsafe) {
+    const sizeKb = Math.max(1, Math.round(safety.totalChars / 1024));
+    const maxLineKb = Math.max(1, Math.round(safety.maxLineChars / 1024));
+    const isTruncated = !showFullRaw && text.length > SAFE_PLAIN_PREVIEW_CHARS;
+    const shownText = isTruncated ? `${text.slice(0, SAFE_PLAIN_PREVIEW_CHARS)}\n\n...` : text;
+    const reasonText =
+      safety.reason === "long_line"
+        ? `a single ${maxLineKb} KB line (for example, pasted webpage JSON, minified scripts, or base64 data)`
+        : `${sizeKb} KB of Markdown`;
+
+    return (
+      <div className={`space-y-3 ${className}`}>
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <div className="space-y-1">
+            <div className="font-semibold">
+              Safe plain-text view active to keep the browser responsive
+            </div>
+            <p className="leading-relaxed opacity-90">
+              This note contains {reasonText} ({sizeKb} KB total). Rich Markdown, math, and diagram
+              parsing is skipped above {Math.round(MAX_SAFE_LINE_CHARS / 1024)} KB/line or{" "}
+              {Math.round(MAX_RICH_RENDER_CHARS / 1024)} KB total. Remove pasted script/JSON dumps
+              or split very large notes into separate concepts to restore full formatting.
+            </p>
+          </div>
+        </div>
+
+        <pre className="max-h-[540px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-sand-200 bg-sand-50 p-4 font-mono text-xs leading-relaxed text-stone-800 dark:border-obsidian-700 dark:bg-obsidian-950 dark:text-stone-200">
+          {shownText}
+        </pre>
+
+        {text.length > SAFE_PLAIN_PREVIEW_CHARS && (
+          <button
+            type="button"
+            onClick={() => setShowFullRaw((prev) => !prev)}
+            className="rounded-lg border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
+          >
+            {showFullRaw ? "Collapse Raw Text" : `Show Full Raw Text (${sizeKb} KB)`}
+          </button>
+        )}
+      </div>
+    );
   }
 
   const nextHeadingId = (children?: ReactNode) => {
@@ -169,7 +258,10 @@ export default function MarkdownRenderer({
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeKatex, [rehypeHighlight, { plainText: ["mermaid"] }]]}
+        rehypePlugins={[
+          [rehypeKatex, { throwOnError: false, strict: false, maxSize: 200, maxExpand: 200 }],
+          [rehypeHighlight, { plainText: ["mermaid"] }],
+        ]}
         components={{
           h1: ({ children }) => <h1 id={nextHeadingId(children)}>{children}</h1>,
           h2: ({ children }) => <h2 id={nextHeadingId(children)}>{children}</h2>,

@@ -1,4 +1,4 @@
-const SHELL_CACHE = "muster-shell-v1";
+const SHELL_CACHE = "muster-shell-v2";
 const PRECACHE_URLS = [
   "/",
   "/manifest.webmanifest",

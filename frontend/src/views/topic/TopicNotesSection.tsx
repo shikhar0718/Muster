@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../../lib/api";
-import MarkdownRenderer from "../../components/common/MarkdownRenderer";
+import MarkdownRenderer, { inspectMarkdownRenderSafety } from "../../components/common/MarkdownRenderer";
 import type {
   GuardActionFn,
   NavigateFn,
@@ -34,6 +34,7 @@ export default function TopicNotesSection({
   draftRef.current = notesDraft;
 
   const isNotesDirty = editingNotes && notesDraft !== (topic.notes || "");
+  const draftSafety = editingNotes ? inspectMarkdownRenderSafety(notesDraft) : null;
 
   useEffect(() => {
     const topicChanged = prevTopicIdRef.current !== topic.id;
@@ -160,6 +161,14 @@ export default function TopicNotesSection({
             rows={10}
             className="w-full rounded-xl border border-sand-200 bg-sand-50 p-3 font-mono text-sm text-stone-900 outline-none focus:border-sage-600 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-[#f3f1ec]"
           />
+          {draftSafety?.unsafe && (
+            <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+              Large note or ultra-long single line detected (
+              {Math.max(1, Math.round(draftSafety.totalChars / 1024))} KB total, max line{" "}
+              {Math.max(1, Math.round(draftSafety.maxLineChars / 1024))} KB). Topic preview will
+              render in fast plain-text mode unless trimmed.
+            </p>
+          )}
           <div className="flex justify-end">
             <button
               type="button"

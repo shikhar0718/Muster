@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, errorMessage } from "../../lib/api";
+import { inspectMarkdownRenderSafety } from "../common/MarkdownRenderer";
 import type { ShowToastFn, Subject, Topic } from "../../types";
 import ModalShell, {
   modalCancelBtnCls,
@@ -40,6 +41,7 @@ export default function TopicModal({
   const [summary, setSummary] = useState(existing?.summary || "");
   const [tags, setTags] = useState(existing?.tags || "");
   const [notes, setNotes] = useState(existing?.notes || "");
+  const noteSafety = inspectMarkdownRenderSafety(notes);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -135,6 +137,15 @@ export default function TopicModal({
             placeholder="Key mental models, formulas, or cheat-sheet notes..."
             className={modalInputCls}
           />
+          {noteSafety.unsafe && (
+            <p className="mt-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+              Large note or ultra-long single line detected (
+              {Math.max(1, Math.round(noteSafety.totalChars / 1024))} KB total, max line{" "}
+              {Math.max(1, Math.round(noteSafety.maxLineChars / 1024))} KB). If you copied from a
+              webpage, check the bottom for accidentally pasted scripts/JSON; rich preview will use
+              safe plain-text mode.
+            </p>
+          )}
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={modalCancelBtnCls}>

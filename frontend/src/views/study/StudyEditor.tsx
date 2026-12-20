@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent } from "react";
+import { useDeferredValue, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent } from "react";
 import { ImagePlus, Save, Sparkles } from "lucide-react";
 import {
   defaultStudyTemplate,
@@ -40,6 +40,7 @@ export default function StudyEditor({
 }: StudyEditorProps) {
   const [confirmTemplateOpen, setConfirmTemplateOpen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const deferredDraft = useDeferredValue(draft);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const draftRef = useRef(draft);
@@ -226,7 +227,7 @@ export default function StudyEditor({
             Live Study Preview
           </label>
           <div className="h-[520px] overflow-y-auto rounded-xl border border-sand-200 bg-sand-50/70 p-5 dark:border-obsidian-700 dark:bg-obsidian-950/70">
-            <MarkdownRenderer content={draft} prose />
+            <MarkdownRenderer content={deferredDraft} prose />
           </div>
         </div>
       </div>
