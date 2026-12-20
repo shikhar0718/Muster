@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -111,6 +112,23 @@ class MarkdownNotesMixin:
                         )
         return synced
 
+    def _unlink_paths_and_prune(self, rel_paths: list[str] | tuple[str, ...]) -> None:
+        notes_root = self.notes_dir.resolve()  # type: ignore[attr-defined]
+        for rel_path in dict.fromkeys(p.strip() for p in rel_paths if p and p.strip()):
+            try:
+                target = self.resolve_note_path(rel_path)
+            except ValidationError:
+                continue
+            if target.is_file():
+                target.unlink()
+            parent = target.parent
+            while parent != notes_root and parent.is_dir():
+                try:
+                    parent.rmdir()
+                except OSError:
+                    break
+                parent = parent.parent
+
     def _delete_note_file_if_unreferenced(self, rel_paths: str | list[str]) -> None:
         candidates = [rel_paths] if isinstance(rel_paths, str) else list(rel_paths)
         cleaned = [p.strip() for p in candidates if p and p.strip()]
@@ -127,24 +145,8 @@ class MarkdownNotesMixin:
                 for r in conn.execute("SELECT note_file FROM concepts WHERE note_file != ''").fetchall()
             }
         referenced = topic_refs | concept_refs
-
-        notes_root = self.notes_dir.resolve()  # type: ignore[attr-defined]
-        for rel_path in dict.fromkeys(cleaned):
-            if rel_path.lower() in referenced:
-                continue
-            try:
-                target = self.resolve_note_path(rel_path)
-            except ValidationError:
-                continue
-            if target.is_file():
-                target.unlink()
-            parent = target.parent
-            while parent != notes_root and parent.is_dir():
-                try:
-                    parent.rmdir()
-                except OSError:
-                    break
-                parent = parent.parent
+        to_remove = [p for p in dict.fromkeys(cleaned) if p.lower() not in referenced]
+        self._unlink_paths_and_prune(to_remove)
 
     def _sanitize_note_relpath(self, raw_path: str, default_dir_parts: tuple[str, ...]) -> str:
         norm = (raw_path or "").strip().replace("\\", "/").strip("/")
@@ -166,16 +168,17 @@ class MarkdownNotesMixin:
         self,
         subject_id: int | None,
         exclude_owner: tuple[str, int] | None = None,
+        conn: sqlite3.Connection | None = None,
     ) -> tuple[dict[str, str], dict[str, str]]:
         """Collect taken note paths globally and filenames within the same subject."""
         subject_basenames: dict[str, str] = {}
         all_taken_paths: dict[str, str] = {}
 
-        with self._connect() as conn:  # type: ignore[attr-defined]
-            topic_rows = conn.execute(
+        def _fetch(active_conn: sqlite3.Connection) -> tuple[list[sqlite3.Row], list[sqlite3.Row]]:
+            t_rows = active_conn.execute(
                 "SELECT id, subject_id, note_file FROM topics WHERE note_file != ''"
             ).fetchall()
-            concept_rows = conn.execute(
+            c_rows = active_conn.execute(
                 """
                 SELECT c.id, t.subject_id, c.note_file
                 FROM concepts c
@@ -183,6 +186,13 @@ class MarkdownNotesMixin:
                 WHERE c.note_file != ''
                 """
             ).fetchall()
+            return t_rows, c_rows
+
+        if conn is not None:
+            topic_rows, concept_rows = _fetch(conn)
+        else:
+            with self._connect() as active_conn:  # type: ignore[attr-defined]
+                topic_rows, concept_rows = _fetch(active_conn)
 
         for table_name, rows in (("topics", topic_rows), ("concepts", concept_rows)):
             for row in rows:
@@ -261,12 +271,14 @@ class MarkdownNotesMixin:
         current_rel_path: str = "",
         extra_basenames: set[str] | None = None,
         extra_paths: set[str] | None = None,
+        conn: sqlite3.Connection | None = None,
     ) -> str:
         """Resolve an explicit filename and raise FilenameConflictError if it collides."""
         rel_path = self._sanitize_note_relpath(raw_filename, default_dir_parts)
         subject_basenames, all_taken_paths = self._collect_note_refs(
             subject_id=subject_id,
             exclude_owner=exclude_owner,
+            conn=conn,
         )
         existing_path = self._find_conflict_path(
             rel_path,
@@ -303,10 +315,12 @@ class MarkdownNotesMixin:
         table: str,
         owner_id: int,
         subject_id: int | None = None,
+        conn: sqlite3.Connection | None = None,
     ) -> str:
         subject_basenames, all_taken_paths = self._collect_note_refs(
             subject_id=subject_id,
             exclude_owner=(table, owner_id),
+            conn=conn,
         )
         if (
             self._find_conflict_path(

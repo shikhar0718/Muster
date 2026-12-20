@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+import sqlite3
 from pathlib import Path
 from typing import Any
 
+from .config import VALID_MASTERY
 from .exceptions import ExternalTimeError, NotFoundError, ValidationError
 from .external_time import now_iso, today_str, validate_date, validate_not_future_date
 
@@ -55,53 +57,68 @@ class DailyLogsMixin:
             new_concepts=new_concepts,
         )
 
-        resolved_topic_id = self._resolve_topic_for_log(
-            topic_id=topic_id,
-            subject_id=subject_id,
-            subject_name=subject_name,
-            topic_name=topic_name,
-        )
-
         ts = now_iso()
-        with self._connect() as conn:  # type: ignore[attr-defined]
-            cur = conn.execute(
-                """
-                INSERT INTO daily_logs (
-                    learned_date, topic_id, title, notes, concepts_summary, duration_minutes, created_at, updated_at
+        written_files: list[str] = []
+        try:
+            with self._connect() as conn:  # type: ignore[attr-defined]
+                resolved_topic_id, resolved_subject_id, resolved_subject_name, resolved_topic_name = (
+                    self._resolve_topic_for_log_in_conn(
+                        conn,
+                        topic_id=topic_id,
+                        subject_id=subject_id,
+                        subject_name=subject_name,
+                        topic_name=topic_name,
+                        ts=ts,
+                    )
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    clean_date,
-                    resolved_topic_id,
-                    clean_title,
-                    notes or "",
-                    (concepts_summary or "").strip(),
-                    parsed_duration,
-                    ts,
-                    ts,
-                ),
-            )
-            log_id = int(cur.lastrowid)
-            self._touch_topic(conn, resolved_topic_id, ts)  # type: ignore[attr-defined]
+                cur = conn.execute(
+                    """
+                    INSERT INTO daily_logs (
+                        learned_date, topic_id, title, notes, concepts_summary, duration_minutes, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        clean_date,
+                        resolved_topic_id,
+                        clean_title,
+                        notes or "",
+                        (concepts_summary or "").strip(),
+                        parsed_duration,
+                        ts,
+                        ts,
+                    ),
+                )
+                log_id = int(cur.lastrowid)
+                self._touch_topic(conn, resolved_topic_id, ts)  # type: ignore[attr-defined]
 
-        if new_concepts:
-            for item in new_concepts:
-                c_title = (item.get("title") or "").strip()
-                if not c_title:
-                    continue
-                self.add_concept(  # type: ignore[attr-defined]
-                    topic_id=resolved_topic_id,
-                    title=c_title,
-                    explanation=item.get("explanation", ""),
-                    example=item.get("example", ""),
-                    mastery=item.get("mastery", "learning") or "learning",
-                    daily_log_id=log_id,
-                    study_markdown=item.get("study_markdown", "") or "",
-                    create_note_file=bool(item.get("create_note_file")),
-                    note_filename=item.get("note_filename"),
-                    learned_date=clean_date,
-                )
+                if new_concepts:
+                    for item in new_concepts:
+                        c_title = (item.get("title") or "").strip()
+                        if not c_title:
+                            continue
+                        self._insert_concept_in_conn(  # type: ignore[attr-defined]
+                            conn,
+                            topic_id=resolved_topic_id,
+                            subject_id=resolved_subject_id,
+                            subject_name=resolved_subject_name,
+                            topic_name=resolved_topic_name,
+                            title=c_title,
+                            explanation=item.get("explanation", ""),
+                            example=item.get("example", ""),
+                            mastery=item.get("mastery", "learning") or "learning",
+                            daily_log_id=log_id,
+                            study_markdown=item.get("study_markdown", "") or "",
+                            create_note_file=bool(item.get("create_note_file")),
+                            note_filename=item.get("note_filename"),
+                            learned_date=clean_date,
+                            ts=ts,
+                            written_files=written_files,
+                        )
+        except Exception:
+            if written_files:
+                self._unlink_paths_and_prune(written_files)  # type: ignore[attr-defined]
+            raise
 
         return self.get_daily_log(log_id)
 
@@ -116,11 +133,16 @@ class DailyLogsMixin:
     ) -> None:
         if not new_concepts:
             return
-        with_filenames = [
-            item
-            for item in new_concepts
-            if (item.get("title") or "").strip() and (item.get("note_filename") or "").strip()
-        ]
+        non_empty = [item for item in new_concepts if (item.get("title") or "").strip()]
+        if not non_empty:
+            return
+
+        for item in non_empty:
+            mastery = item.get("mastery") or "learning"
+            if mastery not in VALID_MASTERY:
+                raise ValidationError(f"Invalid mastery '{mastery}'. Expected one of {VALID_MASTERY}.")
+
+        with_filenames = [item for item in non_empty if (item.get("note_filename") or "").strip()]
         if not with_filenames:
             return
 
@@ -168,30 +190,50 @@ class DailyLogsMixin:
             seen_basenames.add(Path(resolved_rel).name.lower())
             seen_paths.add(resolved_rel.lower())
 
-    def _resolve_topic_for_log(
+    def _resolve_topic_for_log_in_conn(
         self,
+        conn: sqlite3.Connection,
         *,
         topic_id: int | None,
         subject_id: int | None,
         subject_name: str | None,
         topic_name: str | None,
-    ) -> int:
+        ts: str,
+    ) -> tuple[int, int, str, str]:
         if topic_id is not None:
-            return self.get_topic(topic_id)["id"]  # type: ignore[attr-defined]
+            row = conn.execute(
+                """
+                SELECT t.id, t.name AS topic_name, t.subject_id, s.name AS subject_name
+                FROM topics t
+                JOIN subjects s ON s.id = t.subject_id
+                WHERE t.id = ?
+                """,
+                (topic_id,),
+            ).fetchone()
+            if row is None:
+                raise NotFoundError(f"Topic {topic_id} not found.")
+            return int(row["id"]), int(row["subject_id"]), str(row["subject_name"]), str(row["topic_name"])
 
         clean_topic_name = (topic_name or "").strip()
         if not clean_topic_name:
             raise ValidationError("Select an existing topic or enter a new topic name.")
 
         if subject_id is not None:
-            resolved_subject_id = self.get_subject(subject_id)["id"]  # type: ignore[attr-defined]
+            s_row = conn.execute("SELECT id, name FROM subjects WHERE id = ?", (subject_id,)).fetchone()
+            if s_row is None:
+                raise NotFoundError(f"Subject {subject_id} not found.")
+            resolved_subject_id, resolved_subject_name = int(s_row["id"]), str(s_row["name"])
         elif subject_name and subject_name.strip():
-            resolved_subject_id = self.get_or_create_subject(subject_name.strip())["id"]  # type: ignore[attr-defined]
+            resolved_subject_id, resolved_subject_name = self._get_or_create_subject_in_conn(  # type: ignore[attr-defined]
+                conn, subject_name.strip(), ts=ts
+            )
         else:
             raise ValidationError("Select a subject or enter a new subject name.")
 
-        topic = self.get_or_create_topic(resolved_subject_id, clean_topic_name)  # type: ignore[attr-defined]
-        return int(topic["id"])
+        resolved_topic_id, resolved_topic_name = self._get_or_create_topic_in_conn(  # type: ignore[attr-defined]
+            conn, resolved_subject_id, clean_topic_name, ts=ts
+        )
+        return resolved_topic_id, resolved_subject_id, resolved_subject_name, resolved_topic_name
 
     def get_daily_log(self, log_id: int) -> dict[str, Any]:
         with self._connect() as conn:  # type: ignore[attr-defined]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest import mock
 
 from backend import NotFoundError, ValidationError
 from helpers import BaseKBTestCase
@@ -200,3 +201,50 @@ class StorageCoreTests(BaseKBTestCase):
         self.assertEqual(days_after["2026-12-19"]["log_count"], 1)
         self.assertEqual(days_after["2026-12-19"]["standalone_concept_count"], 1)
         self.assertEqual(self.kb.get_dashboard()["stats"]["learning_days"], 2)
+
+    def test_atomic_daily_log_and_concept_creation_rollback(self) -> None:
+        # 1) Invalid mastery on 2nd concept rolls back new subject, topic, daily log, and 1st concept
+        with self.assertRaises(ValidationError):
+            self.kb.create_daily_log(
+                learned_date="2026-12-19",
+                subject_name="AtomicSubj",
+                topic_name="AtomicTopic",
+                title="Atomic log batch",
+                new_concepts=[
+                    {"title": "Valid First", "create_note_file": True},
+                    {"title": "Broken Second", "mastery": "not_valid"},
+                ],
+            )
+        self.assertEqual(self.kb.list_subjects(), [])
+        self.assertEqual(self.kb.list_topics(), [])
+        self.assertEqual(self.kb.get_day_overview("2026-12-19")["logs"], [])
+        self.assertFalse((self.kb.notes_dir / "AtomicSubj").exists())
+
+        # 2) Disk write failure on 2nd concept rolls back DB rows AND unlinks 1st concept's .md file
+        real_write = self.kb._write_note_file
+        call_count = 0
+
+        def fail_on_second_file(rel_path: str, content: str):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 2:
+                raise OSError("Simulated disk failure")
+            return real_write(rel_path, content)
+
+        with mock.patch.object(self.kb, "_write_note_file", side_effect=fail_on_second_file):
+            with self.assertRaises(OSError):
+                self.kb.create_daily_log(
+                    learned_date="2026-12-19",
+                    subject_name="AtomicDisk",
+                    topic_name="BatchNotes",
+                    title="Batch write failure test",
+                    new_concepts=[
+                        {"title": "First Written Note", "create_note_file": True},
+                        {"title": "Second Failing Note", "create_note_file": True},
+                    ],
+                )
+
+        self.assertEqual(self.kb.list_subjects(), [])
+        self.assertEqual(self.kb.list_topics(), [])
+        self.assertEqual(self.kb.get_day_overview("2026-12-19")["logs"], [])
+        self.assertFalse((self.kb.notes_dir / "AtomicDisk").exists())

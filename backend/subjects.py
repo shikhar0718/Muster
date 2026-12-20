@@ -84,6 +84,39 @@ class SubjectsMixin:
             subject_id = cur.lastrowid
         return self.get_subject(int(subject_id))
 
+    def _get_or_create_subject_in_conn(
+        self,
+        conn: sqlite3.Connection,
+        name: str,
+        *,
+        description: str = "",
+        color: str = "",
+        ts: str | None = None,
+    ) -> tuple[int, str]:
+        clean_name = self._require_non_empty(name, "Subject name")  # type: ignore[attr-defined]
+        existing = conn.execute(
+            "SELECT id, name FROM subjects WHERE name = ? COLLATE NOCASE",
+            (clean_name,),
+        ).fetchone()
+        if existing is not None:
+            return int(existing["id"]), str(existing["name"])
+        resolved_ts = ts or now_iso()
+        chosen_color = color.strip()
+        if not chosen_color:
+            count = conn.execute("SELECT COUNT(*) FROM subjects").fetchone()[0]
+            chosen_color = SUBJECT_PALETTE[count % len(SUBJECT_PALETTE)]
+        try:
+            cur = conn.execute(
+                """
+                INSERT INTO subjects (name, description, color, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (clean_name, (description or "").strip(), chosen_color, resolved_ts, resolved_ts),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValidationError(f"Subject '{clean_name}' already exists.") from exc
+        return int(cur.lastrowid), clean_name
+
     def get_or_create_subject(self, name: str, description: str = "", color: str = "") -> dict[str, Any]:
         clean_name = self._require_non_empty(name, "Subject name")  # type: ignore[attr-defined]
         with self._connect() as conn:  # type: ignore[attr-defined]

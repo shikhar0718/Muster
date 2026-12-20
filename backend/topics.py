@@ -544,6 +544,45 @@ class TopicsMixin:
             self.save_topic_markdown(topic_id, initial, filename=note_filename)  # type: ignore[attr-defined]
         return self.get_topic(topic_id)
 
+    def _get_or_create_topic_in_conn(
+        self,
+        conn: sqlite3.Connection,
+        subject_id: int,
+        name: str,
+        *,
+        summary: str = "",
+        notes: str = "",
+        tags: str | list[str] | None = "",
+        ts: str | None = None,
+    ) -> tuple[int, str]:
+        clean_name = self._require_non_empty(name, "Topic name")  # type: ignore[attr-defined]
+        existing = conn.execute(
+            "SELECT id, name FROM topics WHERE subject_id = ? AND name = ? COLLATE NOCASE",
+            (subject_id, clean_name),
+        ).fetchone()
+        if existing is not None:
+            return int(existing["id"]), str(existing["name"])
+        resolved_ts = ts or now_iso()
+        try:
+            cur = conn.execute(
+                """
+                INSERT INTO topics (subject_id, name, summary, notes, tags, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    subject_id,
+                    clean_name,
+                    (summary or "").strip(),
+                    notes or "",
+                    normalize_tags(tags),
+                    resolved_ts,
+                    resolved_ts,
+                ),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValidationError(f"Topic '{clean_name}' already exists in this subject.") from exc
+        return int(cur.lastrowid), clean_name
+
     def get_or_create_topic(
         self,
         subject_id: int,
