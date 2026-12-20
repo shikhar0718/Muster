@@ -48,6 +48,7 @@ export default function DailyJournalView({
   const [activeMap, setActiveMap] = useState<Record<string, ActivityDay>>({});
   const [loading, setLoading] = useState(true);
   const [monthLoading, setMonthLoading] = useState(false);
+  const [overviewError, setOverviewError] = useState("");
 
   useEffect(() => {
     if (activeDate) {
@@ -81,11 +82,16 @@ export default function DailyJournalView({
     let cancelled = false;
     (async () => {
       setLoading(true);
+      setOverviewError("");
       try {
         const ov = await api<DayOverview>(`/api/daily?date=${encodeURIComponent(activeDate)}`);
         if (!cancelled) setOverview(ov);
       } catch (err) {
-        if (!cancelled) showToast(errorMessage(err), true);
+        if (!cancelled) {
+          const msg = errorMessage(err);
+          setOverviewError(msg);
+          showToast(msg, true);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -258,6 +264,13 @@ export default function DailyJournalView({
 
           {loading ? (
             <div className="h-40 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-obsidian-800" />
+          ) : overviewError ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+            >
+              Failed to load learning entries for {activeDate}: {overviewError}
+            </div>
           ) : overview?.logs && overview.logs.length > 0 ? (
             <div className="space-y-3">
               {overview.logs.map((log) => (

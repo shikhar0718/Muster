@@ -74,8 +74,16 @@ export default function App() {
     try {
       const timeRes = await api<TimeInfoResponse>(force ? "/api/time?refresh=1" : "/api/time");
       const verifiedToday = timeRes.today || "";
-      setServerToday(verifiedToday);
-      setSelectedDate((prev) => prev || verifiedToday);
+      if (verifiedToday) {
+        setServerToday((prevToday) => {
+          if (prevToday && prevToday !== verifiedToday) {
+            setSelectedDate((prevDate) => (prevDate === prevToday ? verifiedToday : prevDate));
+            setRefreshKey((k) => k + 1);
+          }
+          return verifiedToday;
+        });
+        setSelectedDate((prev) => prev || verifiedToday);
+      }
       setTimeError("");
     } catch (err) {
       setTimeError(errorMessage(err));
@@ -111,11 +119,28 @@ export default function App() {
     };
     window.addEventListener("focus", maybeRefresh);
     document.addEventListener("visibilitychange", maybeRefresh);
+
+    const nowDate = new Date();
+    const nextMidnight = new Date(
+      nowDate.getFullYear(),
+      nowDate.getMonth(),
+      nowDate.getDate() + 1,
+      0,
+      0,
+      2,
+      0
+    );
+    const msUntilMidnight = Math.max(5_000, Math.min(nextMidnight.getTime() - nowDate.getTime(), 86_400_000));
+    const midnightTimer = window.setTimeout(() => {
+      verifyExternalTime(true);
+    }, msUntilMidnight);
+
     return () => {
       window.removeEventListener("focus", maybeRefresh);
       document.removeEventListener("visibilitychange", maybeRefresh);
+      window.clearTimeout(midnightTimer);
     };
-  }, [verifyExternalTime]);
+  }, [verifyExternalTime, serverToday]);
 
   const openLogModal = useCallback(
     (defaults?: LogModalDefaults) => {

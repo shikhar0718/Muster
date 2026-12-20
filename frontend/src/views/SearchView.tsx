@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
-import { api } from "../lib/api";
+import { api, errorMessage } from "../lib/api";
 import { MasteryBadge, TopicCard } from "../components/common/Cards";
 import { HighlightMatch } from "../components/common/CommandSearchModal";
 import type { NavigateFn, SearchResponse, Subject, Topic } from "../types";
@@ -22,6 +22,7 @@ export default function SearchView({
   const [topicResults, setTopicResults] = useState<Topic[]>([]);
   const [unified, setUnified] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     setQuery(initialQuery);
@@ -31,6 +32,7 @@ export default function SearchView({
     let cancelled = false;
     const timer = setTimeout(async () => {
       setLoading(true);
+      setError("");
       try {
         const params = new URLSearchParams();
         params.set("q", query.trim());
@@ -47,8 +49,9 @@ export default function SearchView({
           setTopicResults(tRes.topics || []);
           setUnified(allRes);
         }
-      } catch {
+      } catch (err) {
         if (!cancelled) {
+          setError(errorMessage(err));
           setTopicResults([]);
           setUnified(null);
         }
@@ -141,7 +144,14 @@ export default function SearchView({
             }`}
       </div>
 
-      {topicResults.length > 0 ? (
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+        >
+          Search failed: {error}
+        </div>
+      ) : topicResults.length > 0 ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {topicResults.map((t) => (
             <TopicCard

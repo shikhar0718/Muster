@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, BookOpen, Calendar, FileText, Search, X } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, errorMessage } from "../../lib/api";
 import type { NavigateFn, SearchResponse } from "../../types";
 
 export interface HighlightMatchProps {
@@ -47,32 +47,48 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
     setResults(null);
-  }, [open]);
+    setError("");
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   useEffect(() => {
     if (!open) return;
     const q = query.trim();
     if (!q) {
       setResults(null);
+      setError("");
       return;
     }
+    let cancelled = false;
     const timer = setTimeout(async () => {
       setLoading(true);
+      setError("");
       try {
         const res = await api<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`);
-        setResults(res);
-      } catch {
-        setResults(null);
+        if (!cancelled) setResults(res);
+      } catch (err) {
+        if (!cancelled) {
+          setResults(null);
+          setError(errorMessage(err));
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }, 120);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [query, open]);
 
   if (!open) return null;
@@ -122,6 +138,15 @@ export default function CommandSearchModal({ open, onClose, onNavigate }: Comman
           )}
 
           {loading && <div className="px-3 py-4 text-xs text-stone-400">Searching...</div>}
+
+          {error && !loading && (
+            <div
+              role="alert"
+              className="mx-1 my-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+            >
+              Search failed: {error}
+            </div>
+          )}
 
           {results && !loading && (
             <div className="space-y-2">
