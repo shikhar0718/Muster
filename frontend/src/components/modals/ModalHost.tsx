@@ -1,0 +1,155 @@
+import { PALETTE } from "../../lib/api";
+import type { ModalState, NavigateFn, ShowToastFn, Subject, Topic, ViewName } from "../../types";
+import ConceptModal from "./ConceptModal";
+import EditDailyModal from "./EditDailyModal";
+import LinkTopicModal from "./LinkTopicModal";
+import LogDailyModal from "./LogDailyModal";
+import ResourceModal from "./ResourceModal";
+import SubjectModal from "./SubjectModal";
+import TopicModal from "./TopicModal";
+
+export interface ModalHostProps {
+  modal: ModalState;
+  subjects: Subject[];
+  allTopics: Topic[];
+  serverToday: string;
+  view: ViewName;
+  onClose: () => void;
+  onRefresh: () => void;
+  onNavigate: NavigateFn;
+  onSelectDate: (date: string) => void;
+  showToast: ShowToastFn;
+}
+
+export default function ModalHost({
+  modal,
+  subjects,
+  allTopics,
+  serverToday,
+  view,
+  onClose,
+  onRefresh,
+  onNavigate,
+  onSelectDate,
+  showToast,
+}: ModalHostProps) {
+  if (!modal) return null;
+
+  switch (modal.type) {
+    case "subject":
+      return (
+        <SubjectModal
+          existing={modal.existing}
+          defaultColor={PALETTE[subjects.length % PALETTE.length]}
+          onClose={onClose}
+          onSaved={(res) => {
+            onClose();
+            onRefresh();
+            onNavigate("subject", { subjectId: res.id });
+          }}
+          showToast={showToast}
+        />
+      );
+    case "topic":
+      return (
+        <TopicModal
+          subjects={subjects}
+          existing={modal.existing}
+          defaultSubjectId={modal.defaultSubjectId}
+          onClose={onClose}
+          onSaved={(res) => {
+            onClose();
+            onRefresh();
+            onNavigate("topic", { topicId: res.id });
+          }}
+          showToast={showToast}
+        />
+      );
+    case "concept":
+      return (
+        <ConceptModal
+          topicId={modal.topicId}
+          existing={modal.existing}
+          onClose={onClose}
+          onOpenStudy={(c) => {
+            onClose();
+            onNavigate("study", {
+              studyKind: "concept",
+              studyId: c.id,
+              topicId: modal.topicId,
+              studyMode: c.has_markdown ? "read" : "edit",
+            });
+          }}
+          onSaved={(saved, openStudy) => {
+            onClose();
+            onRefresh();
+            if (openStudy) {
+              onNavigate("study", {
+                studyKind: "concept",
+                studyId: saved.id,
+                topicId: modal.topicId,
+                studyMode: "edit",
+              });
+            }
+          }}
+          showToast={showToast}
+        />
+      );
+    case "resource":
+      return (
+        <ResourceModal
+          topicId={modal.topicId}
+          onClose={onClose}
+          onSaved={() => {
+            onClose();
+            onRefresh();
+          }}
+          showToast={showToast}
+        />
+      );
+    case "linkTopic":
+      return (
+        <LinkTopicModal
+          topic={modal.topic}
+          allTopics={allTopics}
+          onClose={onClose}
+          onSaved={() => {
+            onClose();
+            onRefresh();
+          }}
+          showToast={showToast}
+        />
+      );
+    case "log":
+      return (
+        <LogDailyModal
+          subjects={subjects}
+          allTopics={allTopics}
+          serverToday={serverToday}
+          defaults={modal.defaults}
+          onClose={onClose}
+          onSaved={(created) => {
+            onClose();
+            onRefresh();
+            if (view === "daily") onSelectDate(created.learned_date);
+          }}
+          showToast={showToast}
+        />
+      );
+    case "editLog":
+      return (
+        <EditDailyModal
+          log={modal.log}
+          allTopics={allTopics}
+          serverToday={serverToday}
+          onClose={onClose}
+          onSaved={(updated) => {
+            onClose();
+            onRefresh();
+            onSelectDate(updated.learned_date);
+          }}
+          showToast={showToast}
+        />
+      );
+  }
+}

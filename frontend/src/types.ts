@@ -107,12 +107,15 @@ export interface TopicDetail extends Topic {
 export interface ActivityDay {
   date: string;
   entry_count: number;
+  log_count?: number;
+  standalone_concept_count?: number;
   topic_names?: string;
   total_minutes?: number;
 }
 
 export interface DaySummary {
   entry_count: number;
+  standalone_concept_count?: number;
   topic_count: number;
   concept_count: number;
   total_minutes: number;

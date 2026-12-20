@@ -1,24 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, Menu, Plus, Search } from "lucide-react";
-import { PALETTE, api, apiUrl, errorMessage } from "./api";
-import Sidebar from "./components/Sidebar";
-import CommandSearchModal from "./components/CommandSearchModal";
-import DashboardView from "./components/DashboardView";
-import DailyJournalView from "./components/DailyJournalView";
-import SubjectsView from "./components/SubjectsView";
-import SubjectDetailView from "./components/SubjectDetailView";
-import TopicDetailView from "./components/TopicDetailView";
-import StudyView from "./components/StudyView";
-import SearchView from "./components/SearchView";
-import {
-  ConceptModal,
-  EditDailyModal,
-  LinkTopicModal,
-  LogDailyModal,
-  ResourceModal,
-  SubjectModal,
-  TopicModal,
-} from "./components/Modals";
+import { api, apiUrl, errorMessage } from "./lib/api";
+import BootErrorCard from "./components/layout/BootErrorCard";
+import Sidebar from "./components/layout/Sidebar";
+import ToastContainer from "./components/layout/ToastContainer";
+import Topbar from "./components/layout/Topbar";
+import CommandSearchModal from "./components/common/CommandSearchModal";
+import ModalHost from "./components/modals/ModalHost";
+import DailyJournalView from "./views/DailyJournalView";
+import DashboardView from "./views/DashboardView";
+import SearchView from "./views/SearchView";
+import StudyView from "./views/StudyView";
+import SubjectDetailView from "./views/SubjectDetailView";
+import SubjectsView from "./views/SubjectsView";
+import TopicDetailView from "./views/TopicDetailView";
 import type {
   ModalState,
   NavigateFn,
@@ -210,79 +204,17 @@ export default function App() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Topbar */}
-        <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-3 border-b border-sand-200 bg-white/90 px-4 backdrop-blur-md dark:border-obsidian-700/80 dark:bg-obsidian-900/90 sm:px-6">
-          <div className="flex flex-1 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg p-1.5 text-stone-500 hover:bg-sand-100 dark:text-stone-300 dark:hover:bg-obsidian-800 lg:hidden"
-              aria-label="Open menu"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
+        <Topbar
+          serverToday={serverToday}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onOpenSearch={() => setCmdOpen(true)}
+          onGoToday={() => navigate("daily", { date: serverToday })}
+          onNewTopic={() => setModal({ type: "topic", existing: null })}
+        />
 
-            <button
-              type="button"
-              onClick={() => setCmdOpen(true)}
-              className="flex h-9 w-full max-w-md items-center justify-between rounded-xl border border-sand-200 bg-sand-50 px-3 text-left text-xs text-stone-500 transition hover:border-sage-400 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-400 dark:hover:border-sage-500/60 dark:hover:bg-obsidian-850"
-            >
-              <span className="flex items-center gap-2 truncate">
-                <Search className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Search topics by name, concepts, or logs...</span>
-              </span>
-              <kbd className="hidden rounded border border-sand-300 px-1.5 py-0.5 font-mono text-[10px] dark:border-obsidian-600 dark:text-stone-300 sm:inline">
-                / or Ctrl+K
-              </kbd>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={!serverToday}
-              onClick={() => navigate("daily", { date: serverToday })}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-50 disabled:opacity-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700 dark:hover:border-obsidian-600"
-            >
-              <CalendarDays className="h-3.5 w-3.5 text-sage-600 dark:text-sage-400" />
-              Today
-            </button>
-            <button
-              type="button"
-              onClick={() => setModal({ type: "topic", existing: null })}
-              className="inline-flex items-center gap-1 rounded-xl border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700 dark:hover:border-obsidian-600"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Topic
-            </button>
-          </div>
-        </header>
-
-        {/* Main Content */}
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
           {bootError ? (
-            <div className="mx-auto mt-8 max-w-xl rounded-2xl border border-sand-200 bg-white p-6 shadow-sm dark:border-obsidian-700 dark:bg-obsidian-900">
-              <h2 className="text-lg font-bold text-stone-900 dark:text-[#f3f1ec]">
-                {bootError.includes("/api/time")
-                  ? "Stale backend process running on port 8000"
-                  : "Backend server error"}
-              </h2>
-              <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
-                {bootError.includes("/api/time")
-                  ? "An older server.py process is still listening on port 8000 without /api/time. Close the old terminal/python process, then start python server.py again."
-                  : `The React UI could not initialize from the Python backend (${bootError}).`}
-              </p>
-              <pre className="mt-3 rounded-xl border border-obsidian-700 bg-[#0b0d0c] p-3 font-mono text-xs text-[#eaf2ee]">
-                python server.py --open
-              </pre>
-              <button
-                type="button"
-                onClick={loadMetadata}
-                className="mt-4 rounded-xl bg-sage-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700"
-              >
-                Retry Connection
-              </button>
-            </div>
+            <BootErrorCard error={bootError} onRetry={loadMetadata} />
           ) : view === "dashboard" ? (
             <DashboardView
               refreshKey={refreshKey}
@@ -356,140 +288,22 @@ export default function App() {
         </main>
       </div>
 
-      {/* Command Search Palette */}
       <CommandSearchModal open={cmdOpen} onClose={() => setCmdOpen(false)} onNavigate={navigate} />
 
-      {/* Modals */}
-      {modal?.type === "subject" && (
-        <SubjectModal
-          existing={modal.existing}
-          defaultColor={PALETTE[subjects.length % PALETTE.length]}
-          onClose={() => setModal(null)}
-          onSaved={(res) => {
-            setModal(null);
-            bumpRefresh();
-            navigate("subject", { subjectId: res.id });
-          }}
-          showToast={showToast}
-        />
-      )}
+      <ModalHost
+        modal={modal}
+        subjects={subjects}
+        allTopics={allTopics}
+        serverToday={serverToday}
+        view={view}
+        onClose={() => setModal(null)}
+        onRefresh={bumpRefresh}
+        onNavigate={navigate}
+        onSelectDate={setSelectedDate}
+        showToast={showToast}
+      />
 
-      {modal?.type === "topic" && (
-        <TopicModal
-          subjects={subjects}
-          existing={modal.existing}
-          defaultSubjectId={modal.defaultSubjectId}
-          onClose={() => setModal(null)}
-          onSaved={(res) => {
-            setModal(null);
-            bumpRefresh();
-            navigate("topic", { topicId: res.id });
-          }}
-          showToast={showToast}
-        />
-      )}
-
-      {modal?.type === "concept" && (
-        <ConceptModal
-          topicId={modal.topicId}
-          existing={modal.existing}
-          onClose={() => setModal(null)}
-          onOpenStudy={(c) => {
-            setModal(null);
-            navigate("study", {
-              studyKind: "concept",
-              studyId: c.id,
-              topicId: modal.topicId,
-              studyMode: c.has_markdown ? "read" : "edit",
-            });
-          }}
-          onSaved={(saved, openStudy) => {
-            setModal(null);
-            bumpRefresh();
-            if (openStudy) {
-              navigate("study", {
-                studyKind: "concept",
-                studyId: saved.id,
-                topicId: modal.topicId,
-                studyMode: "edit",
-              });
-            }
-          }}
-          showToast={showToast}
-        />
-      )}
-
-      {modal?.type === "resource" && (
-        <ResourceModal
-          topicId={modal.topicId}
-          onClose={() => setModal(null)}
-          onSaved={() => {
-            setModal(null);
-            bumpRefresh();
-          }}
-          showToast={showToast}
-        />
-      )}
-
-      {modal?.type === "linkTopic" && (
-        <LinkTopicModal
-          topic={modal.topic}
-          allTopics={allTopics}
-          onClose={() => setModal(null)}
-          onSaved={() => {
-            setModal(null);
-            bumpRefresh();
-          }}
-          showToast={showToast}
-        />
-      )}
-
-      {modal?.type === "log" && (
-        <LogDailyModal
-          subjects={subjects}
-          allTopics={allTopics}
-          serverToday={serverToday}
-          defaults={modal.defaults}
-          onClose={() => setModal(null)}
-          onSaved={(created) => {
-            setModal(null);
-            bumpRefresh();
-            if (view === "daily") setSelectedDate(created.learned_date);
-          }}
-          showToast={showToast}
-        />
-      )}
-
-      {modal?.type === "editLog" && (
-        <EditDailyModal
-          log={modal.log}
-          allTopics={allTopics}
-          serverToday={serverToday}
-          onClose={() => setModal(null)}
-          onSaved={(updated) => {
-            setModal(null);
-            bumpRefresh();
-            setSelectedDate(updated.learned_date);
-          }}
-          showToast={showToast}
-        />
-      )}
-
-      {/* Toasts */}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`rounded-xl px-4 py-2.5 text-xs font-semibold shadow-lg ${
-              t.isError
-                ? "bg-rose-700 text-white"
-                : "bg-sage-800 text-sand-50 dark:bg-sand-100 dark:text-stone-900"
-            }`}
-          >
-            {t.message}
-          </div>
-        ))}
-      </div>
+      <ToastContainer toasts={toasts} />
     </div>
   );
 }

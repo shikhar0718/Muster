@@ -1,0 +1,298 @@
+"""End-to-end HTTP API and CLI command integration tests."""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import kb as kb_cli
+from server import create_server
+from helpers import BaseKBTestCase
+
+
+class HTTPAndCLITests(BaseKBTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.export_dir = Path(self.tmp.name) / "exports"
+        self.server = create_server(
+            host="127.0.0.1",
+            port=0,
+            db_path=self.db_path,
+            export_dir=self.export_dir,
+        )
+        self.port = self.server.server_address[1]
+        self.base_url = f"http://127.0.0.1:{self.port}"
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        super().tearDown()
+
+    def _request(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict | str]:
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"Content-Type": "application/json"} if body is not None else {}
+        req = urllib.request.Request(f"{self.base_url}{path}", data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                raw = resp.read().decode("utf-8")
+                ctype = resp.headers.get("Content-Type", "")
+                if "application/json" in ctype:
+                    return resp.status, json.loads(raw)
+                return resp.status, raw
+        except urllib.error.HTTPError as err:
+            raw = err.read().decode("utf-8")
+            return err.code, json.loads(raw)
+
+    def test_end_to_end_http_workflow_and_static_assets(self) -> None:
+        status, html = self._request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn("My Knowledge Base", html)
+
+        asset_match = re.search(r'(?:href|src)="([^"]+\.(?:css|js))"', html)
+        self.assertIsNotNone(asset_match, "Expected CSS/JS asset reference in index.html")
+        asset_path = asset_match.group(1)
+        if not asset_path.startswith("/"):
+            asset_path = f"/{asset_path}"
+        status, _ = self._request("GET", asset_path)
+        self.assertEqual(status, 200)
+
+        if sys.platform.startswith("win"):
+            with self.assertRaises(OSError):
+                create_server(host="127.0.0.1", port=self.port, db_path=self.db_path)
+
+        status, _ = self._request("GET", "/../kb_core.py")
+        self.assertIn(status, (403, 404))
+
+        status, time_res = self._request("GET", "/api/time")
+        self.assertEqual(status, 200)
+        self.assertEqual(time_res["today"], "2026-12-19")
+        self.assertEqual(time_res["source"], "ntp:mock")
+
+        status, future_err = self._request(
+            "POST",
+            "/api/daily",
+            {
+                "learned_date": "2026-12-20",
+                "subject_name": "Physics",
+                "topic_name": "Quantum Mechanics",
+                "title": "Future date attempt",
+            },
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("future date", future_err["error"].lower())
+
+        status, created = self._request(
+            "POST",
+            "/api/daily",
+            {
+                "learned_date": "2026-12-19",
+                "subject_name": "Physics",
+                "topic_name": "Quantum Mechanics",
+                "title": "Studied wave-particle duality",
+                "notes": "De Broglie wavelength formula.",
+                "duration_minutes": 40,
+                "new_concepts": [
+                    {"title": "De Broglie Wavelength", "explanation": "lambda = h / p", "mastery": "familiar"}
+                ],
+            },
+        )
+        self.assertEqual(status, 201)
+        log_id = created["id"]
+        topic_id = created["topic_id"]
+
+        status, search_res = self._request("GET", "/api/topics/search?q=Quantum")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(search_res["topics"]), 1)
+        self.assertEqual(search_res["topics"][0]["id"], topic_id)
+
+        status, day_res = self._request("GET", "/api/daily?date=2026-12-19")
+        self.assertEqual(status, 200)
+        self.assertEqual(day_res["summary"]["entry_count"], 1)
+        self.assertEqual(day_res["logs"][0]["id"], log_id)
+
+        status, single_log = self._request("GET", f"/api/daily/{log_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(single_log["duration_minutes"], 40)
+
+        status, updated_log = self._request(
+            "PATCH",
+            f"/api/daily/{log_id}",
+            {"title": "Studied wave-particle duality & double slit", "duration_minutes": None},
+        )
+        self.assertEqual(status, 200)
+        self.assertIsNone(updated_log["duration_minutes"])
+
+        status, patch_future_err = self._request(
+            "PATCH",
+            f"/api/daily/{log_id}",
+            {"learned_date": "2026-12-25"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("future date", patch_future_err["error"].lower())
+
+        status, err = self._request("GET", "/api/daily?date=invalid")
+        self.assertEqual(status, 400)
+        self.assertIn("error", err)
+
+        status, subj = self._request("POST", "/api/subjects", {"name": "Math", "description": "Pure math"})
+        self.assertEqual(status, 201)
+        status, topic2 = self._request(
+            "POST",
+            "/api/topics",
+            {"subject_id": subj["id"], "name": "Linear Algebra", "summary": "Matrices and eigenvalues"},
+        )
+        self.assertEqual(status, 201)
+        status, concept = self._request(
+            "POST",
+            f"/api/topics/{topic2['id']}/concepts",
+            {"title": "Eigenvalue", "explanation": "Av = lambda v", "mastery": "learning"},
+        )
+        self.assertEqual(status, 201)
+        status, _ = self._request("PATCH", f"/api/concepts/{concept['id']}", {"mastery": "mastered"})
+        self.assertEqual(status, 200)
+        status, res = self._request(
+            "POST",
+            f"/api/topics/{topic2['id']}/resources",
+            {"title": "3Blue1Brown", "url": "https://www.3blue1brown.com", "kind": "video"},
+        )
+        self.assertEqual(status, 201)
+        status, rel_topic = self._request(
+            "POST",
+            f"/api/topics/{topic2['id']}/relations",
+            {"related_topic_id": topic_id, "relation_note": "Used in quantum states"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(len(rel_topic["related_topics"]), 1)
+
+        status, dash = self._request("GET", "/api/dashboard")
+        self.assertEqual(status, 200)
+        self.assertEqual(dash["stats"]["topics"], 2)
+
+        status, days = self._request("GET", "/api/daily/days?month=2026-12")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(days["days"]), 1)
+
+        status, unified = self._request("GET", "/api/search?q=Eigen")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(unified["concepts"]), 1)
+
+        status, md_export = self._request("POST", "/api/export/markdown", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(md_export["topic_files"], 2)
+        self.assertTrue((self.export_dir / "subjects").is_dir())
+
+        status, json_export = self._request("GET", "/api/export/json")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(json_export["topics"]), 2)
+
+        status, md_doc = self._request(
+            "PUT",
+            f"/api/concepts/{concept['id']}/markdown",
+            {"content": "# Eigenvalue\n\n## Definition\n`A v = lambda v`.\n"},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(md_doc["exists_on_disk"])
+        self.assertIn("Eigenvalue.md", md_doc["note_file"])
+
+        status, md_fetched = self._request("GET", f"/api/concepts/{concept['id']}/markdown")
+        self.assertEqual(status, 200)
+        self.assertIn("Definition", md_fetched["content"])
+
+        status, md_raw = self._request("GET", f"/api/concepts/{concept['id']}/markdown/download")
+        self.assertEqual(status, 200)
+        self.assertIn("# Eigenvalue", md_raw)
+
+        status, topic_md = self._request(
+            "PUT",
+            f"/api/topics/{topic2['id']}/markdown",
+            {"content": "# Linear Algebra\n\nCore study guide."},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(topic_md["exists_on_disk"])
+
+        status, c_conflict = self._request(
+            "POST",
+            f"/api/topics/{topic2['id']}/concepts",
+            {"title": "Eigenvector", "explanation": "Axis"},
+        )
+        self.assertEqual(status, 201)
+        status, conflict_res = self._request(
+            "PUT",
+            f"/api/concepts/{c_conflict['id']}/markdown",
+            {"content": "# Dup", "filename": "Eigenvalue.md"},
+        )
+        self.assertEqual(status, 409)
+        self.assertEqual(conflict_res["code"], "FILENAME_CONFLICT")
+        self.assertEqual(conflict_res["suggested_filename"], "Eigenvalue-part2.md")
+        status, _ = self._request("DELETE", f"/api/concepts/{c_conflict['id']}")
+        self.assertEqual(status, 200)
+
+        status, bad_md = self._request(
+            "PUT",
+            f"/api/concepts/{concept['id']}/markdown",
+            {"content": "x", "filename": "../../secret.md"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("error", bad_md)
+
+        status, _ = self._request("DELETE", f"/api/topics/{topic2['id']}/relations/{topic_id}")
+        self.assertEqual(status, 200)
+        status, _ = self._request("DELETE", f"/api/resources/{res['id']}")
+        self.assertEqual(status, 200)
+        status, _ = self._request("DELETE", f"/api/concepts/{concept['id']}")
+        self.assertEqual(status, 200)
+        status, _ = self._request("DELETE", f"/api/daily/{log_id}")
+        self.assertEqual(status, 200)
+
+    def test_cli_commands(self) -> None:
+        code = kb_cli.main(
+            [
+                "--db",
+                str(self.db_path),
+                "log",
+                "--date",
+                "2026-12-19",
+                "--subject",
+                "History",
+                "--topic",
+                "Industrial Revolution",
+                "--title",
+                "Reviewed steam engine timeline",
+                "--notes",
+                "James Watt improvements",
+                "--minutes",
+                "25",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(kb_cli.main(["--db", str(self.db_path), "search", "Industrial"]), 0)
+        self.assertEqual(kb_cli.main(["--db", str(self.db_path), "day", "2026-12-19"]), 0)
+        self.assertEqual(kb_cli.main(["--db", str(self.db_path), "show", "Industrial Revolution"]), 0)
+
+        md_src = Path(self.tmp.name) / "steam_engine.md"
+        md_src.write_text("# Steam Engine\n\nSeparate condenser improved efficiency.\n", encoding="utf-8")
+        self.assertEqual(
+            kb_cli.main(
+                [
+                    "--db",
+                    str(self.db_path),
+                    "add-concept",
+                    "--topic",
+                    "Industrial Revolution",
+                    "--title",
+                    "Watt Steam Engine",
+                    "--md-file",
+                    str(md_src),
+                ]
+            ),
+            0,
+        )
+        self.assertEqual(kb_cli.main(["--db", str(self.db_path), "study", "Watt Steam Engine"]), 0)

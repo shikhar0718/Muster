@@ -1,0 +1,183 @@
+"""Shared HTTP handler helpers, static file serving, and ExclusiveHTTPServer."""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import socket
+import subprocess
+import sys
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from ..config import MAX_BODY_BYTES
+from ..exceptions import (
+    ExternalTimeError,
+    FilenameConflictError,
+    KnowledgeBaseError,
+    NotFoundError,
+    ValidationError,
+)
+
+
+def parse_int(value: str | None, field: str) -> int | None:
+    """Parse an optional query/body string into an integer."""
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise ValidationError(f"Invalid integer for '{field}': {value}") from exc
+
+
+def open_local_markdown_file(path: Path) -> None:
+    """Open an existing verified Markdown file inside notes_dir in the OS default app."""
+    if not path.is_file():
+        raise NotFoundError(f"Markdown file does not exist on disk: {path.name}")
+    if sys.platform.startswith("win"):
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
+
+
+class ExclusiveHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that prevents duplicate port hijacking on Windows."""
+
+    allow_reuse_address = not sys.platform.startswith("win")
+
+    def server_bind(self) -> None:
+        if sys.platform.startswith("win") and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+class KBHandlerBase(BaseHTTPRequestHandler):
+    """Base HTTP handler implementing CORS, JSON responses, static assets, and error mapping."""
+
+    server_version = "MyKnowledgeBase/1.0"
+    web_dir: Path
+
+    def log_message(self, format: str, *args: Any) -> None:
+        super().log_message(format, *args)
+
+    def _send_cors_headers(self) -> None:
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(HTTPStatus.NO_CONTENT)
+        self._send_cors_headers()
+        self.end_headers()
+
+    def send_json(
+        self,
+        status: int,
+        payload: Any,
+        extra_headers: dict[str, str] | None = None,
+    ) -> None:
+        body = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self._send_cors_headers()
+        if extra_headers:
+            for key, val in extra_headers.items():
+                self.send_header(key, val)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_markdown_download(self, filename: str, content: str) -> None:
+        data = content.encode("utf-8")
+        safe_name = Path(filename or "note.md").name.replace('"', "")
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/markdown; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Disposition", f'attachment; filename="{safe_name}"')
+        self._send_cors_headers()
+        self.end_headers()
+        self.wfile.write(data)
+
+    def read_json_body(self) -> dict[str, Any]:
+        length_hdr = self.headers.get("Content-Length")
+        if not length_hdr:
+            return {}
+        try:
+            length = int(length_hdr)
+        except ValueError as exc:
+            raise ValidationError("Invalid Content-Length header.") from exc
+        if length <= 0:
+            return {}
+        if length > MAX_BODY_BYTES:
+            raise ValidationError("Request payload exceeds 2 MB limit.")
+        raw = self.rfile.read(length)
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValidationError("Request body must be valid JSON.") from exc
+        if not isinstance(parsed, dict):
+            raise ValidationError("JSON body must be an object.")
+        return parsed
+
+    def serve_static(self, rel_path: str) -> None:
+        clean_rel = rel_path.lstrip("/\\")
+        target = (self.web_dir / clean_rel).resolve()
+        try:
+            target.relative_to(self.web_dir.resolve())
+        except ValueError:
+            self.send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
+            return
+        if not target.is_file():
+            if clean_rel == "index.html":
+                self.send_json(
+                    HTTPStatus.SERVICE_UNAVAILABLE,
+                    {
+                        "error": "Frontend bundle not found. Build it with: cd frontend && npm install && npm run build"
+                    },
+                )
+                return
+            self.send_json(HTTPStatus.NOT_FOUND, {"error": "File not found"})
+            return
+        content_type, _ = mimetypes.guess_type(str(target))
+        if target.suffix == ".js":
+            content_type = "application/javascript; charset=utf-8"
+        elif target.suffix == ".css":
+            content_type = "text/css; charset=utf-8"
+        elif target.suffix == ".html":
+            content_type = "text/html; charset=utf-8"
+        elif target.suffix == ".svg":
+            content_type = "image/svg+xml"
+        data = target.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type or "application/octet-stream")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def handle_error(self, exc: Exception) -> None:
+        if isinstance(exc, NotFoundError):
+            self.send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+        elif isinstance(exc, ExternalTimeError):
+            self.send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(exc)})
+        elif isinstance(exc, FilenameConflictError):
+            self.send_json(
+                HTTPStatus.CONFLICT,
+                {
+                    "error": str(exc),
+                    "code": "FILENAME_CONFLICT",
+                    "conflicting_filename": exc.conflicting_filename,
+                    "suggested_filename": exc.suggested_filename,
+                    "existing_path": exc.existing_path,
+                },
+            )
+        elif isinstance(exc, (ValidationError, KnowledgeBaseError)):
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        else:
+            self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Internal error: {exc}"})

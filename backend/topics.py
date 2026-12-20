@@ -1,0 +1,512 @@
+"""Topic repository, full-text search, resources, and topic relations."""
+
+from __future__ import annotations
+
+import sqlite3
+from typing import Any
+
+from .config import VALID_RESOURCE_KINDS
+from .exceptions import NotFoundError, ValidationError
+from .external_time import now_iso
+from .utils import escape_like, normalize_tags
+
+
+class TopicsMixin:
+    """Operations for topics, topic search, attached resources, and cross-links."""
+
+    def list_topics(
+        self,
+        subject_id: int | None = None,
+        tag: str | None = None,
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                t.*,
+                s.name AS subject_name,
+                s.color AS subject_color,
+                COUNT(DISTINCT c.id) AS concept_count,
+                COUNT(DISTINCT CASE WHEN c.mastery = 'mastered' THEN c.id END) AS mastered_count,
+                COUNT(DISTINCT r.id) AS resource_count,
+                COUNT(DISTINCT l.id) AS log_count,
+                MAX(l.learned_date) AS last_learned_date
+            FROM topics t
+            JOIN subjects s ON s.id = t.subject_id
+            LEFT JOIN concepts c ON c.topic_id = t.id
+            LEFT JOIN resources r ON r.topic_id = t.id
+            LEFT JOIN daily_logs l ON l.topic_id = t.id
+        """
+        clauses: list[str] = []
+        params: list[Any] = []
+        if subject_id is not None:
+            clauses.append("t.subject_id = ?")
+            params.append(subject_id)
+        if tag:
+            escaped = escape_like(tag.strip())
+            clauses.append("t.tags LIKE ? ESCAPE '\\'")
+            params.append(f"%{escaped}%")
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " GROUP BY t.id ORDER BY t.updated_at DESC, t.name COLLATE NOCASE ASC"
+
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            rows = conn.execute(query, params).fetchall()
+            topics = [dict(r) for r in rows]
+        if tag:
+            target = tag.strip().lower()
+            topics = [
+                t
+                for t in topics
+                if any(part.strip().lower() == target for part in t["tags"].split(",") if part.strip())
+            ]
+        return topics
+
+    def search_topics(
+        self,
+        query: str,
+        subject_id: int | None = None,
+        include_content: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Search topics by name (ranked: exact > prefix > substring) and optionally content."""
+        cleaned = (query or "").strip()
+        if not cleaned:
+            return self.list_topics(subject_id=subject_id)
+
+        escaped = escape_like(cleaned)
+        like_any = f"%{escaped}%"
+        like_prefix = f"{escaped}%"
+
+        where_parts: list[str] = []
+        where_params: list[Any] = []
+        if include_content:
+            where_parts.append(
+                """(
+                    t.name LIKE ? ESCAPE '\\'
+                    OR t.summary LIKE ? ESCAPE '\\'
+                    OR t.tags LIKE ? ESCAPE '\\'
+                    OR t.notes LIKE ? ESCAPE '\\'
+                    OR EXISTS (
+                        SELECT 1 FROM concepts cx
+                        WHERE cx.topic_id = t.id
+                        AND (
+                            cx.title LIKE ? ESCAPE '\\'
+                            OR cx.explanation LIKE ? ESCAPE '\\'
+                            OR cx.study_markdown LIKE ? ESCAPE '\\'
+                        )
+                    )
+                )"""
+            )
+            where_params.extend([like_any] * 7)
+        else:
+            where_parts.append("t.name LIKE ? ESCAPE '\\'")
+            where_params.append(like_any)
+
+        if subject_id is not None:
+            where_parts.append("t.subject_id = ?")
+            where_params.append(subject_id)
+
+        sql = f"""
+            SELECT
+                t.*,
+                s.name AS subject_name,
+                s.color AS subject_color,
+                COUNT(DISTINCT c.id) AS concept_count,
+                COUNT(DISTINCT CASE WHEN c.mastery = 'mastered' THEN c.id END) AS mastered_count,
+                COUNT(DISTINCT r.id) AS resource_count,
+                COUNT(DISTINCT l.id) AS log_count,
+                MAX(l.learned_date) AS last_learned_date,
+                CASE
+                    WHEN LOWER(t.name) = LOWER(?) THEN 0
+                    WHEN LOWER(t.name) LIKE LOWER(?) ESCAPE '\\' THEN 1
+                    WHEN LOWER(t.name) LIKE LOWER(?) ESCAPE '\\' THEN 2
+                    ELSE 3
+                END AS match_rank
+            FROM topics t
+            JOIN subjects s ON s.id = t.subject_id
+            LEFT JOIN concepts c ON c.topic_id = t.id
+            LEFT JOIN resources r ON r.topic_id = t.id
+            LEFT JOIN daily_logs l ON l.topic_id = t.id
+            WHERE {' AND '.join(where_parts)}
+            GROUP BY t.id
+            ORDER BY match_rank ASC, t.name COLLATE NOCASE ASC
+        """
+        full_params = [cleaned, like_prefix, like_any, *where_params]
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            rows = conn.execute(sql, full_params).fetchall()
+            return [dict(r) for r in rows]
+
+    def search_all(self, query: str) -> dict[str, Any]:
+        """Search across topics (by name), concepts, subjects, and daily logs."""
+        cleaned = (query or "").strip()
+        if not cleaned:
+            return {"query": "", "topics": [], "concepts": [], "logs": [], "subjects": []}
+
+        like_any = f"%{escape_like(cleaned)}%"
+        topics_by_name = self.search_topics(cleaned, include_content=False)
+        topics_expanded = self.search_topics(cleaned, include_content=True)
+        seen_topic_ids = {t["id"] for t in topics_by_name}
+        extra_topics = [t for t in topics_expanded if t["id"] not in seen_topic_ids]
+
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            concepts = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT
+                        c.*,
+                        t.name AS topic_name,
+                        t.subject_id,
+                        s.name AS subject_name,
+                        s.color AS subject_color
+                    FROM concepts c
+                    JOIN topics t ON t.id = c.topic_id
+                    JOIN subjects s ON s.id = t.subject_id
+                    WHERE c.title LIKE ? ESCAPE '\\'
+                       OR c.explanation LIKE ? ESCAPE '\\'
+                       OR c.example LIKE ? ESCAPE '\\'
+                       OR c.study_markdown LIKE ? ESCAPE '\\'
+                    ORDER BY
+                        CASE WHEN LOWER(c.title) LIKE LOWER(?) ESCAPE '\\' THEN 0 ELSE 1 END,
+                        c.title COLLATE NOCASE ASC
+                    LIMIT 50
+                    """,
+                    (like_any, like_any, like_any, like_any, like_any),
+                ).fetchall()
+            ]
+            logs = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT
+                        l.*,
+                        t.name AS topic_name,
+                        t.subject_id,
+                        s.name AS subject_name,
+                        s.color AS subject_color
+                    FROM daily_logs l
+                    JOIN topics t ON t.id = l.topic_id
+                    JOIN subjects s ON s.id = t.subject_id
+                    WHERE l.title LIKE ? ESCAPE '\\'
+                       OR l.notes LIKE ? ESCAPE '\\'
+                       OR l.concepts_summary LIKE ? ESCAPE '\\'
+                    ORDER BY l.learned_date DESC, l.id DESC
+                    LIMIT 50
+                    """,
+                    (like_any, like_any, like_any),
+                ).fetchall()
+            ]
+            subjects = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT * FROM subjects
+                    WHERE name LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\'
+                    ORDER BY name COLLATE NOCASE ASC
+                    """,
+                    (like_any, like_any),
+                ).fetchall()
+            ]
+
+        return {
+            "query": cleaned,
+            "topics": topics_by_name,
+            "related_topics_by_content": extra_topics,
+            "concepts": concepts,
+            "logs": logs,
+            "subjects": subjects,
+        }
+
+    def get_topic(self, topic_id: int) -> dict[str, Any]:
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            row = conn.execute(
+                """
+                SELECT
+                    t.*,
+                    s.name AS subject_name,
+                    s.color AS subject_color
+                FROM topics t
+                JOIN subjects s ON s.id = t.subject_id
+                WHERE t.id = ?
+                """,
+                (topic_id,),
+            ).fetchone()
+            if row is None:
+                raise NotFoundError(f"Topic {topic_id} not found.")
+            topic = dict(row)
+
+            if topic.get("note_file"):
+                disk_text = self._read_note_file_if_exists(topic["note_file"])  # type: ignore[attr-defined]
+                if disk_text is not None and disk_text != topic["notes"]:
+                    topic["notes"] = disk_text
+                    conn.execute("UPDATE topics SET notes = ? WHERE id = ?", (disk_text, topic_id))
+                topic["abs_note_path"] = str(self.resolve_note_path(topic["note_file"]))  # type: ignore[attr-defined]
+            else:
+                topic["abs_note_path"] = ""
+
+            raw_concepts = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT c.*, l.learned_date AS log_date
+                    FROM concepts c
+                    LEFT JOIN daily_logs l ON l.id = c.daily_log_id
+                    WHERE c.topic_id = ?
+                    ORDER BY c.created_at ASC, c.id ASC
+                    """,
+                    (topic_id,),
+                ).fetchall()
+            ]
+            for c in raw_concepts:
+                if c.get("note_file"):
+                    disk_c = self._read_note_file_if_exists(c["note_file"])  # type: ignore[attr-defined]
+                    if disk_c is not None and disk_c != c["study_markdown"]:
+                        c["study_markdown"] = disk_c
+                        conn.execute(
+                            "UPDATE concepts SET study_markdown = ? WHERE id = ?",
+                            (disk_c, c["id"]),
+                        )
+                    c["abs_note_path"] = str(self.resolve_note_path(c["note_file"]))  # type: ignore[attr-defined]
+                else:
+                    c["abs_note_path"] = ""
+                c["has_markdown"] = bool(c.get("note_file") or (c.get("study_markdown") or "").strip())
+            topic["concepts"] = raw_concepts
+            topic["resources"] = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM resources WHERE topic_id = ? ORDER BY created_at DESC, id DESC",
+                    (topic_id,),
+                ).fetchall()
+            ]
+            topic["related_topics"] = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT
+                        t2.id,
+                        t2.name,
+                        t2.summary,
+                        t2.subject_id,
+                        s2.name AS subject_name,
+                        s2.color AS subject_color,
+                        tr.relation_note,
+                        tr.created_at AS linked_at
+                    FROM topic_relations tr
+                    JOIN topics t2 ON t2.id = CASE
+                        WHEN tr.topic_id = ? THEN tr.related_topic_id
+                        ELSE tr.topic_id
+                    END
+                    JOIN subjects s2 ON s2.id = t2.subject_id
+                    WHERE tr.topic_id = ? OR tr.related_topic_id = ?
+                    ORDER BY s2.name COLLATE NOCASE ASC, t2.name COLLATE NOCASE ASC
+                    """,
+                    (topic_id, topic_id, topic_id),
+                ).fetchall()
+            ]
+            topic["logs"] = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT * FROM daily_logs
+                    WHERE topic_id = ?
+                    ORDER BY learned_date DESC, id DESC
+                    """,
+                    (topic_id,),
+                ).fetchall()
+            ]
+            return topic
+
+    def find_topic_by_name(self, name: str, subject_id: int | None = None) -> dict[str, Any] | None:
+        clean_name = (name or "").strip()
+        if not clean_name:
+            return None
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            if subject_id is not None:
+                row = conn.execute(
+                    "SELECT id FROM topics WHERE subject_id = ? AND name = ? COLLATE NOCASE",
+                    (subject_id, clean_name),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT id FROM topics WHERE name = ? COLLATE NOCASE ORDER BY id ASC LIMIT 1",
+                    (clean_name,),
+                ).fetchone()
+        return self.get_topic(int(row["id"])) if row is not None else None
+
+    def create_topic(
+        self,
+        subject_id: int,
+        name: str,
+        summary: str = "",
+        notes: str = "",
+        tags: str | list[str] | None = "",
+        create_note_file: bool = False,
+        note_filename: str | None = None,
+    ) -> dict[str, Any]:
+        clean_name = self._require_non_empty(name, "Topic name")  # type: ignore[attr-defined]
+        subj = self.get_subject(subject_id)  # type: ignore[attr-defined]
+        if note_filename and note_filename.strip():
+            self._resolve_explicit_note_relpath(  # type: ignore[attr-defined]
+                note_filename,
+                default_dir_parts=(subj["name"],),
+                subject_id=subject_id,
+            )
+        clean_summary = (summary or "").strip()
+        clean_notes = notes or ""
+        clean_tags = normalize_tags(tags)
+        ts = now_iso()
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            try:
+                cur = conn.execute(
+                    """
+                    INSERT INTO topics (subject_id, name, summary, notes, tags, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (subject_id, clean_name, clean_summary, clean_notes, clean_tags, ts, ts),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValidationError(f"Topic '{clean_name}' already exists in this subject.") from exc
+            topic_id = int(cur.lastrowid)
+        if create_note_file or note_filename:
+            initial = clean_notes or f"# {clean_name}\n\n## Overview\n\n"
+            self.save_topic_markdown(topic_id, initial, filename=note_filename)  # type: ignore[attr-defined]
+        return self.get_topic(topic_id)
+
+    def get_or_create_topic(
+        self,
+        subject_id: int,
+        name: str,
+        summary: str = "",
+        notes: str = "",
+        tags: str | list[str] | None = "",
+    ) -> dict[str, Any]:
+        clean_name = self._require_non_empty(name, "Topic name")  # type: ignore[attr-defined]
+        existing = self.find_topic_by_name(clean_name, subject_id=subject_id)
+        if existing is not None:
+            return existing
+        return self.create_topic(subject_id, clean_name, summary=summary, notes=notes, tags=tags)
+
+    def update_topic(
+        self,
+        topic_id: int,
+        subject_id: int | None = None,
+        name: str | None = None,
+        summary: str | None = None,
+        notes: str | None = None,
+        tags: str | list[str] | None = None,
+    ) -> dict[str, Any]:
+        current = self.get_topic(topic_id)
+        new_subject_id = subject_id if subject_id is not None else current["subject_id"]
+        if new_subject_id != current["subject_id"]:
+            self.get_subject(new_subject_id)  # type: ignore[attr-defined]
+        new_name = (
+            self._require_non_empty(name, "Topic name")  # type: ignore[attr-defined]
+            if name is not None
+            else current["name"]
+        )
+        new_summary = summary.strip() if summary is not None else current["summary"]
+        new_notes = notes if notes is not None else current["notes"]
+        new_tags = normalize_tags(tags) if tags is not None else current["tags"]
+        ts = now_iso()
+
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            try:
+                conn.execute(
+                    """
+                    UPDATE topics
+                    SET subject_id = ?, name = ?, summary = ?, notes = ?, tags = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (new_subject_id, new_name, new_summary, new_notes, new_tags, ts, topic_id),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValidationError(
+                    f"Topic '{new_name}' already exists in the selected subject."
+                ) from exc
+        if notes is not None and current.get("note_file"):
+            self._write_note_file(current["note_file"], new_notes)  # type: ignore[attr-defined]
+        return self.get_topic(topic_id)
+
+    def delete_topic(self, topic_id: int) -> None:
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            row = conn.execute("SELECT note_file FROM topics WHERE id = ?", (topic_id,)).fetchone()
+            if row is None:
+                raise NotFoundError(f"Topic {topic_id} not found.")
+            topic_file = str(row["note_file"] or "")
+            concept_files = [
+                str(r["note_file"])
+                for r in conn.execute(
+                    "SELECT note_file FROM concepts WHERE topic_id = ? AND note_file != ''",
+                    (topic_id,),
+                ).fetchall()
+            ]
+            conn.execute("DELETE FROM topics WHERE id = ?", (topic_id,))
+        self._delete_note_file_if_unreferenced([topic_file, *concept_files])  # type: ignore[attr-defined]
+
+    def add_resource(
+        self,
+        topic_id: int,
+        title: str,
+        url: str = "",
+        kind: str = "note",
+        notes: str = "",
+    ) -> dict[str, Any]:
+        clean_title = self._require_non_empty(title, "Resource title")  # type: ignore[attr-defined]
+        if kind not in VALID_RESOURCE_KINDS:
+            raise ValidationError(
+                f"Invalid resource kind '{kind}'. Expected one of {VALID_RESOURCE_KINDS}."
+            )
+        self.get_topic(topic_id)
+        ts = now_iso()
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            cur = conn.execute(
+                """
+                INSERT INTO resources (topic_id, title, url, kind, notes, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (topic_id, clean_title, (url or "").strip(), kind, (notes or "").strip(), ts),
+            )
+            self._touch_topic(conn, topic_id, ts)  # type: ignore[attr-defined]
+            row = conn.execute("SELECT * FROM resources WHERE id = ?", (cur.lastrowid,)).fetchone()
+            return dict(row)
+
+    def delete_resource(self, resource_id: int) -> None:
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            row = conn.execute("SELECT topic_id FROM resources WHERE id = ?", (resource_id,)).fetchone()
+            if row is None:
+                raise NotFoundError(f"Resource {resource_id} not found.")
+            conn.execute("DELETE FROM resources WHERE id = ?", (resource_id,))
+            self._touch_topic(conn, row["topic_id"])  # type: ignore[attr-defined]
+
+    def link_related_topics(
+        self,
+        topic_id: int,
+        related_topic_id: int,
+        relation_note: str = "",
+    ) -> None:
+        if topic_id == related_topic_id:
+            raise ValidationError("A topic cannot be linked to itself.")
+        self.get_topic(topic_id)
+        self.get_topic(related_topic_id)
+        a, b = sorted((topic_id, related_topic_id))
+        ts = now_iso()
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            conn.execute(
+                """
+                INSERT INTO topic_relations (topic_id, related_topic_id, relation_note, created_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(topic_id, related_topic_id)
+                DO UPDATE SET relation_note = excluded.relation_note
+                """,
+                (a, b, (relation_note or "").strip(), ts),
+            )
+            self._touch_topic(conn, topic_id, ts)  # type: ignore[attr-defined]
+            self._touch_topic(conn, related_topic_id, ts)  # type: ignore[attr-defined]
+
+    def unlink_related_topics(self, topic_id: int, related_topic_id: int) -> None:
+        a, b = sorted((topic_id, related_topic_id))
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            cur = conn.execute(
+                "DELETE FROM topic_relations WHERE topic_id = ? AND related_topic_id = ?",
+                (a, b),
+            )
+            if cur.rowcount == 0:
+                raise NotFoundError("Topic link not found.")

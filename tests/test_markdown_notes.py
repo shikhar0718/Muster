@@ -1,0 +1,136 @@
+"""Tests for live Markdown study files on disk and database synchronization."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from backend import FilenameConflictError, ValidationError
+from helpers import BaseKBTestCase
+
+
+class MarkdownNotesTests(BaseKBTestCase):
+    def test_live_markdown_study_files_and_disk_sync(self) -> None:
+        hld = self.kb.create_subject("HLD", "High-Level System Design")
+        comm = self.kb.create_topic(hld["id"], "Cluster Communication")
+        gossip = self.kb.add_concept(
+            comm["id"],
+            "Gossip Protocol",
+            explanation="Epidemic peer-to-peer state dissemination.",
+        )
+
+        saved = self.kb.save_concept_markdown(
+            gossip["id"],
+            "# Gossip Protocol\n\n## Fanout\nEach node picks `k` random peers every round.\n",
+        )
+        self.assertEqual(saved["note_file"], "HLD/Cluster Communication/Gossip Protocol.md")
+        self.assertTrue(saved["exists_on_disk"])
+        disk_path = Path(saved["abs_path"])
+        self.assertTrue(disk_path.is_file())
+
+        disk_path.write_text(
+            "# Gossip Protocol\n\n## Epidemic Spread\nConverges in O(log N) rounds.\n",
+            encoding="utf-8",
+        )
+        refreshed = self.kb.get_concept_markdown(gossip["id"])
+        self.assertIn("O(log N) rounds", refreshed["content"])
+
+        matches = self.kb.search_topics("Epidemic Spread", include_content=True)
+        self.assertEqual([t["name"] for t in matches], ["Cluster Communication"])
+
+        t_doc = self.kb.save_topic_markdown(comm["id"], "# Cluster Communication\n\nOverview notes.")
+        self.assertEqual(t_doc["note_file"], "HLD/Cluster Communication.md")
+        self.assertTrue(Path(t_doc["abs_path"]).is_file())
+
+        with self.assertRaises(ValidationError):
+            self.kb.save_concept_markdown(gossip["id"], "bad", filename="../escape.md")
+
+    def test_same_subject_filename_collision_suggestions_and_cleanup(self) -> None:
+        hld = self.kb.create_subject("HLD", "System Design")
+        comm = self.kb.create_topic(hld["id"], "Cluster Communication")
+        repl = self.kb.create_topic(hld["id"], "Replication")
+        db_subj = self.kb.create_subject("Databases")
+        db_topic = self.kb.create_topic(db_subj["id"], "Consensus")
+
+        c1 = self.kb.add_concept(comm["id"], "Gossip")
+        doc1 = self.kb.save_concept_markdown(c1["id"], "# Gossip v1", filename="gossip.md")
+        p1 = Path(doc1["abs_path"])
+        self.assertTrue(p1.is_file())
+
+        c2 = self.kb.add_concept(repl["id"], "SWIM")
+        # Same filename inside the same subject (different topic) must fail and suggest -part2
+        with self.assertRaises(FilenameConflictError) as ctx1:
+            self.kb.save_concept_markdown(c2["id"], "# Overwrite attempt", filename="gossip.md")
+        self.assertEqual(ctx1.exception.conflicting_filename, "gossip.md")
+        self.assertEqual(ctx1.exception.suggested_filename, "gossip-part2.md")
+        self.assertEqual(p1.read_text(encoding="utf-8"), "# Gossip v1")
+        self.assertEqual(self.kb.get_concept(c2["id"])["note_file"], "")
+
+        # Save c2 under -part2, then confirm next collision suggests -part3
+        doc2 = self.kb.save_concept_markdown(c2["id"], "# SWIM notes", filename="gossip-part2.md")
+        p2 = Path(doc2["abs_path"])
+        self.assertTrue(p2.is_file())
+
+        c3 = self.kb.add_concept(repl["id"], "Phi Accrual")
+        with self.assertRaises(FilenameConflictError) as ctx2:
+            self.kb.save_concept_markdown(c3["id"], "# Phi notes", filename="gossip-part2.md")
+        self.assertEqual(ctx2.exception.suggested_filename, "gossip-part3.md")
+
+        # Another subject CAN still use gossip.md
+        c_other = self.kb.add_concept(db_topic["id"], "Raft Gossip")
+        doc_other = self.kb.save_concept_markdown(c_other["id"], "# Raft gossip", filename="gossip.md")
+        self.assertTrue(Path(doc_other["abs_path"]).is_file())
+
+        # Pre-validation avoids inserting partial concept/daily_log rows when filename collides
+        before_concepts = len(self.kb.get_topic(repl["id"])["concepts"])
+        with self.assertRaises(FilenameConflictError) as ctx_add:
+            self.kb.add_concept(
+                repl["id"],
+                "Vector Clocks",
+                create_note_file=True,
+                study_markdown="# Vector Clocks",
+                note_filename="gossip.md",
+            )
+        self.assertEqual(ctx_add.exception.suggested_filename, "gossip-part3.md")
+        self.assertEqual(len(self.kb.get_topic(repl["id"])["concepts"]), before_concepts)
+
+        before_logs = len(self.kb.get_day_overview("2026-12-19")["logs"])
+        with self.assertRaises(FilenameConflictError):
+            self.kb.create_daily_log(
+                learned_date="2026-12-19",
+                topic_id=repl["id"],
+                title="Conflicting daily log",
+                new_concepts=[
+                    {
+                        "title": "Merkle Tree",
+                        "create_note_file": True,
+                        "note_filename": "gossip.md",
+                    }
+                ],
+            )
+        self.assertEqual(len(self.kb.get_day_overview("2026-12-19")["logs"]), before_logs)
+
+        # Renaming a note to a new path deletes the old .md file
+        doc2_moved = self.kb.save_concept_markdown(c2["id"], "# SWIM moved", filename="swim-v2.md")
+        p2_moved = Path(doc2_moved["abs_path"])
+        self.assertFalse(p2.exists())
+        self.assertTrue(p2_moved.is_file())
+
+        # Deleting topic deletes its concepts and their .md files + empty folders
+        topic_doc = self.kb.save_topic_markdown(comm["id"], "# Cluster Comm", filename="cluster-comm.md")
+        p_topic_doc = Path(topic_doc["abs_path"])
+        self.assertTrue(p_topic_doc.is_file())
+        self.kb.delete_topic(comm["id"])
+        self.assertFalse(p1.exists())
+        self.assertFalse(p_topic_doc.exists())
+
+        # Deleting concept deletes its .md file
+        self.kb.delete_concept(c2["id"])
+        self.assertFalse(p2_moved.exists())
+
+        # Deleting subject cleans up any remaining topic/concept .md files in that subject
+        repl_topic_doc = self.kb.save_topic_markdown(repl["id"], "# Replication Guide")
+        p_repl = Path(repl_topic_doc["abs_path"])
+        self.assertTrue(p_repl.is_file())
+        self.kb.delete_subject(hld["id"])
+        self.assertFalse(p_repl.exists())
+        self.assertFalse((self.kb.notes_dir / "HLD").exists())
