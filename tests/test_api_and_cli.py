@@ -344,3 +344,45 @@ class HTTPAndCLITests(BaseKBTestCase):
             0,
         )
         self.assertEqual(kb_cli.main(["--db", str(self.db_path), "study", "Watt Steam Engine"]), 0)
+
+    def test_cors_restricts_to_localhost_origins(self) -> None:
+        # 1) Requests without an Origin header omit Access-Control-Allow-Origin: *
+        no_origin_req = urllib.request.Request(f"{self.base_url}/api/subjects", method="GET")
+        with urllib.request.urlopen(no_origin_req, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIsNone(resp.headers.get("Access-Control-Allow-Origin"))
+            self.assertEqual(resp.headers.get("Vary"), "Origin")
+
+        # 2) Trusted localhost & 127.0.0.1 origins receive reflected ACAO header
+        for trusted in ("http://localhost:5173", "http://127.0.0.1:8000", "http://[::1]:5173"):
+            req = urllib.request.Request(
+                f"{self.base_url}/api/subjects",
+                method="GET",
+                headers={"Origin": trusted},
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), trusted)
+
+            pre = urllib.request.Request(
+                f"{self.base_url}/api/export/json",
+                method="OPTIONS",
+                headers={"Origin": trusted},
+            )
+            with urllib.request.urlopen(pre, timeout=5) as resp:
+                self.assertEqual(resp.status, 204)
+                self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), trusted)
+
+        # 3) Untrusted external, subdomain-spoofed, or null origins are rejected without ACAO
+        for evil in ("https://evil.example", "http://localhost.evil.com", "null", "https://evil@localhost:5173"):
+            for method in ("GET", "POST", "OPTIONS"):
+                req = urllib.request.Request(
+                    f"{self.base_url}/api/export/json",
+                    method=method,
+                    headers={"Origin": evil, "Content-Type": "application/json"},
+                    data=b"{}" if method == "POST" else None,
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req, timeout=5)
+                self.assertEqual(ctx.exception.code, 403)
+                self.assertIsNone(ctx.exception.headers.get("Access-Control-Allow-Origin"))

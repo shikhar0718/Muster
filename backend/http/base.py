@@ -8,6 +8,7 @@ import os
 import socket
 import subprocess
 import sys
+import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -65,12 +66,45 @@ class KBHandlerBase(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         super().log_message(format, *args)
 
+    def _extract_trusted_origin(self) -> str | None:
+        raw_origin = (self.headers.get("Origin") or "").strip()
+        if not raw_origin:
+            return None
+        try:
+            parsed = urllib.parse.urlparse(raw_origin)
+        except ValueError:
+            return None
+        if parsed.scheme not in ("http", "https"):
+            return None
+        if parsed.username or parsed.password:
+            return None
+        if parsed.path not in ("", "/") or parsed.params or parsed.query or parsed.fragment:
+            return None
+        host = (parsed.hostname or "").lower()
+        if host not in ("localhost", "127.0.0.1", "::1"):
+            return None
+        return f"{parsed.scheme}://{parsed.netloc}"
+
+    def enforce_localhost_origin(self) -> bool:
+        raw_origin = (self.headers.get("Origin") or "").strip()
+        if not raw_origin:
+            return True
+        if self._extract_trusted_origin() is not None:
+            return True
+        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Untrusted origin rejected."})
+        return False
+
     def _send_cors_headers(self) -> None:
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Vary", "Origin")
+        trusted = self._extract_trusted_origin()
+        if trusted:
+            self.send_header("Access-Control-Allow-Origin", trusted)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
     def do_OPTIONS(self) -> None:
+        if not self.enforce_localhost_origin():
+            return
         self.send_response(HTTPStatus.NO_CONTENT)
         self._send_cors_headers()
         self.end_headers()

@@ -30,6 +30,8 @@ def create_handler(kb: KnowledgeBase, web_dir: Path = FRONTEND_DIST_DIR, export_
         if not path.startswith("/api/"):
             self.serve_static("index.html" if path in ("", "/") else path)
             return
+        if not self.enforce_localhost_origin():
+            return
         qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
         try:
             dispatch_get(self, kb, path, qs)
@@ -37,6 +39,8 @@ def create_handler(kb: KnowledgeBase, web_dir: Path = FRONTEND_DIST_DIR, export_
             self.handle_error(exc)
 
     def do_POST(self: KBRequestHandler) -> None:
+        if not self.enforce_localhost_origin():
+            return
         parsed = urllib.parse.urlparse(self.path)
         try:
             dispatch_post(self, kb, export_dir, parsed.path, self.read_json_body())
@@ -44,6 +48,8 @@ def create_handler(kb: KnowledgeBase, web_dir: Path = FRONTEND_DIST_DIR, export_
             self.handle_error(exc)
 
     def do_PUT(self: KBRequestHandler) -> None:
+        if not self.enforce_localhost_origin():
+            return
         parsed = urllib.parse.urlparse(self.path)
         try:
             dispatch_put(self, kb, parsed.path, self.read_json_body())
@@ -51,6 +57,8 @@ def create_handler(kb: KnowledgeBase, web_dir: Path = FRONTEND_DIST_DIR, export_
             self.handle_error(exc)
 
     def do_PATCH(self: KBRequestHandler) -> None:
+        if not self.enforce_localhost_origin():
+            return
         parsed = urllib.parse.urlparse(self.path)
         try:
             dispatch_patch(self, kb, parsed.path, self.read_json_body())
@@ -58,6 +66,8 @@ def create_handler(kb: KnowledgeBase, web_dir: Path = FRONTEND_DIST_DIR, export_
             self.handle_error(exc)
 
     def do_DELETE(self: KBRequestHandler) -> None:
+        if not self.enforce_localhost_origin():
+            return
         parsed = urllib.parse.urlparse(self.path)
         try:
             dispatch_delete(self, kb, parsed.path)
