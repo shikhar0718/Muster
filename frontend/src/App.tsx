@@ -594,6 +594,7 @@ export default function App() {
         subjects={subjects}
         allTopics={allTopics}
         serverToday={serverToday}
+        theme={theme}
         view={view}
         onClose={() => setModal(null)}
         onRefresh={bumpRefresh}

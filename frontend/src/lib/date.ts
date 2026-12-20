@@ -29,3 +29,29 @@ export function formatActivitySummary(day: ActivityDay): string {
   if (parts.length > 0) return parts.join(", ");
   return `${day.entry_count} ${day.entry_count === 1 ? "entry" : "entries"}`;
 }
+
+export type ParsedDurationResult =
+  | { valid: true; value: number | null }
+  | { valid: false; error: string };
+
+/** Strictly validate optional whole-number minute durations without JS NaN/Infinity coercions. */
+export function parseOptionalDurationMinutes(raw: string): ParsedDurationResult {
+  const trimmed = String(raw ?? "").trim();
+  if (!trimmed) {
+    return { valid: true, value: null };
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return {
+      valid: false,
+      error: "Duration must be a whole number of minutes (0 or greater).",
+    };
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    return {
+      valid: false,
+      error: "Duration must be a valid non-negative integer.",
+    };
+  }
+  return { valid: true, value: parsed };
+}

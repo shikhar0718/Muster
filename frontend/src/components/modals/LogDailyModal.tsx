@@ -5,8 +5,17 @@ import {
   errorMessage,
   type FilenameConflictInfo,
 } from "../../lib/api";
-import type { DailyLog, LogModalDefaults, ShowToastFn, Subject, Topic } from "../../types";
+import { parseOptionalDurationMinutes } from "../../lib/date";
+import type {
+  DailyLog,
+  LogModalDefaults,
+  ShowToastFn,
+  Subject,
+  ThemeMode,
+  Topic,
+} from "../../types";
 import FilenameConflictAlert from "../common/FilenameConflictAlert";
+import JournalDateField from "../common/JournalDateField";
 import DraftConceptsEditor, { type DraftConcept } from "./DraftConceptsEditor";
 import ModalShell, {
   modalCancelBtnCls,
@@ -19,6 +28,7 @@ export interface LogDailyModalProps {
   subjects: Subject[];
   allTopics: Topic[];
   serverToday: string;
+  theme: ThemeMode;
   defaults?: LogModalDefaults;
   onClose: () => void;
   onSaved: (log: DailyLog) => void;
@@ -29,6 +39,7 @@ export default function LogDailyModal({
   subjects,
   allTopics,
   serverToday,
+  theme,
   defaults,
   onClose,
   onSaved,
@@ -47,6 +58,7 @@ export default function LogDailyModal({
 
   const [learnedDate, setLearnedDate] = useState(safeInitialDate || "");
   const [duration, setDuration] = useState("");
+  const [durationError, setDurationError] = useState("");
   const [subjChoice, setSubjChoice] = useState(initialSubj);
   const [newSubjName, setNewSubjName] = useState("");
 
@@ -118,16 +130,27 @@ export default function LogDailyModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFilenameConflict(null);
+    if (!learnedDate || !/^\d{4}-\d{2}-\d{2}$/.test(learnedDate)) {
+      showToast("Please select a valid date.", true);
+      return;
+    }
     if (serverToday && learnedDate > serverToday) {
       showToast(`Future dates are not allowed (${learnedDate}). Verified date is ${serverToday}.`, true);
       return;
     }
+    const parsedDuration = parseOptionalDurationMinutes(duration);
+    if (!parsedDuration.valid) {
+      setDurationError(parsedDuration.error);
+      showToast(parsedDuration.error, true);
+      return;
+    }
+    setDurationError("");
     const body: Record<string, unknown> = {
       learned_date: learnedDate,
       title,
       notes,
       concepts_summary: conceptsSummary,
-      duration_minutes: duration === "" ? null : Number(duration),
+      duration_minutes: parsedDuration.value,
       new_concepts: drafts
         .filter((d) => d.title.trim())
         .map((d) => ({
@@ -173,13 +196,13 @@ export default function LogDailyModal({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className={modalLabelCls}>Date * {serverToday ? `(max ${serverToday})` : ""}</label>
-            <input
-              type="date"
-              required
-              max={serverToday || undefined}
+            <JournalDateField
               value={learnedDate}
-              onChange={(e) => setLearnedDate(e.target.value)}
-              className={modalInputCls}
+              serverToday={serverToday}
+              themeMode={theme}
+              onChange={setLearnedDate}
+              showToast={showToast}
+              ariaLabel="Select learning date"
             />
           </div>
           <div>
@@ -187,11 +210,23 @@ export default function LogDailyModal({
             <input
               type="number"
               min="0"
+              step="1"
+              inputMode="numeric"
               value={duration}
-              onChange={(e) => setDuration(e.target.value)}
+              onChange={(e) => {
+                setDuration(e.target.value);
+                if (durationError) setDurationError("");
+              }}
               placeholder="e.g. 45"
-              className={modalInputCls}
+              className={`${modalInputCls} ${
+                durationError ? "border-rose-400 focus:border-rose-500 dark:border-rose-500/60" : ""
+              }`}
             />
+            {durationError && (
+              <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                {durationError}
+              </p>
+            )}
           </div>
         </div>
 

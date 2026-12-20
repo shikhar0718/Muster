@@ -1,5 +1,5 @@
 import { PALETTE } from "../../lib/api";
-import type { ModalState, NavigateFn, ShowToastFn, Subject, Topic, ViewName } from "../../types";
+import type { ModalState, NavigateFn, ShowToastFn, Subject, ThemeMode, Topic, ViewName } from "../../types";
 import ConceptModal from "./ConceptModal";
 import EditDailyModal from "./EditDailyModal";
 import LinkTopicModal from "./LinkTopicModal";
@@ -13,6 +13,7 @@ export interface ModalHostProps {
   subjects: Subject[];
   allTopics: Topic[];
   serverToday: string;
+  theme: ThemeMode;
   view: ViewName;
   onClose: () => void;
   onRefresh: () => void;
@@ -26,6 +27,7 @@ export default function ModalHost({
   subjects,
   allTopics,
   serverToday,
+  theme,
   view,
   onClose,
   onRefresh,
@@ -126,6 +128,7 @@ export default function ModalHost({
           subjects={subjects}
           allTopics={allTopics}
           serverToday={serverToday}
+          theme={theme}
           defaults={modal.defaults}
           onClose={onClose}
           onSaved={(created) => {
@@ -142,6 +145,7 @@ export default function ModalHost({
           log={modal.log}
           allTopics={allTopics}
           serverToday={serverToday}
+          theme={theme}
           onClose={onClose}
           onSaved={(updated) => {
             onClose();

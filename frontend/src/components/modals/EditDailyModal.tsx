@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { api, errorMessage } from "../../lib/api";
-import type { DailyLog, ShowToastFn, Topic } from "../../types";
+import { parseOptionalDurationMinutes } from "../../lib/date";
+import type { DailyLog, ShowToastFn, ThemeMode, Topic } from "../../types";
+import JournalDateField from "../common/JournalDateField";
 import ModalShell, {
   modalCancelBtnCls,
   modalInputCls,
@@ -12,6 +14,7 @@ export interface EditDailyModalProps {
   log: DailyLog;
   allTopics: Topic[];
   serverToday: string;
+  theme: ThemeMode;
   onClose: () => void;
   onSaved: (log: DailyLog) => void;
   showToast: ShowToastFn;
@@ -21,12 +24,14 @@ export default function EditDailyModal({
   log,
   allTopics,
   serverToday,
+  theme,
   onClose,
   onSaved,
   showToast,
 }: EditDailyModalProps) {
   const [learnedDate, setLearnedDate] = useState(log.learned_date);
   const [duration, setDuration] = useState(log.duration_minutes != null ? String(log.duration_minutes) : "");
+  const [durationError, setDurationError] = useState("");
   const [topicId, setTopicId] = useState(String(log.topic_id));
   const [title, setTitle] = useState(log.title);
   const [notes, setNotes] = useState(log.notes || "");
@@ -34,10 +39,21 @@ export default function EditDailyModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!learnedDate || !/^\d{4}-\d{2}-\d{2}$/.test(learnedDate)) {
+      showToast("Please select a valid date.", true);
+      return;
+    }
     if (serverToday && learnedDate > serverToday) {
       showToast(`Future dates are not allowed (${learnedDate}). Verified date is ${serverToday}.`, true);
       return;
     }
+    const parsedDuration = parseOptionalDurationMinutes(duration);
+    if (!parsedDuration.valid) {
+      setDurationError(parsedDuration.error);
+      showToast(parsedDuration.error, true);
+      return;
+    }
+    setDurationError("");
     try {
       const updated = await api<DailyLog>(`/api/daily/${log.id}`, {
         method: "PATCH",
@@ -47,7 +63,7 @@ export default function EditDailyModal({
           title,
           notes,
           concepts_summary: conceptsSummary,
-          duration_minutes: duration === "" ? null : Number(duration),
+          duration_minutes: parsedDuration.value,
         },
       });
       showToast("Entry updated");
@@ -63,13 +79,13 @@ export default function EditDailyModal({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className={modalLabelCls}>Date * {serverToday ? `(max ${serverToday})` : ""}</label>
-            <input
-              type="date"
-              required
-              max={serverToday || undefined}
+            <JournalDateField
               value={learnedDate}
-              onChange={(e) => setLearnedDate(e.target.value)}
-              className={modalInputCls}
+              serverToday={serverToday}
+              themeMode={theme}
+              onChange={setLearnedDate}
+              showToast={showToast}
+              ariaLabel="Select learning date"
             />
           </div>
           <div>
@@ -77,10 +93,23 @@ export default function EditDailyModal({
             <input
               type="number"
               min="0"
+              step="1"
+              inputMode="numeric"
               value={duration}
-              onChange={(e) => setDuration(e.target.value)}
-              className={modalInputCls}
+              onChange={(e) => {
+                setDuration(e.target.value);
+                if (durationError) setDurationError("");
+              }}
+              placeholder="e.g. 45"
+              className={`${modalInputCls} ${
+                durationError ? "border-rose-400 focus:border-rose-500 dark:border-rose-500/60" : ""
+              }`}
             />
+            {durationError && (
+              <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                {durationError}
+              </p>
+            )}
           </div>
         </div>
         <div>
