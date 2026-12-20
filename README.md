@@ -21,7 +21,7 @@ Then run from this directory:
 python server.py --open
 ```
 
-Or double-click `start.bat`. The web app runs locally at `http://127.0.0.1:8000` and stores your data in `data/knowledge_base.db`.
+Or double-click [muster_app.pyw](muster_app.pyw) (silent `pythonw.exe` launcher with standalone Chrome/Edge `--app=` window mode), run `scripts\install_windows_app.ps1` to install a branded **Muster** Start Menu shortcut + silent Windows login server startup, or double-click `start.bat` to view console logs at `http://127.0.0.1:8000` (data saved in `data/knowledge_base.db`).
 
 > **Tip:** On first launch with an empty database, click **Load Sample Data** on the Dashboard if you want to preview example subjects, topics, concepts, and daily logs.
 

@@ -4,14 +4,20 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
+import signal
+import socket
 import sys
+import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 import kb as kb_cli
+from backend import launcher
 from server import create_server
 from helpers import BaseKBTestCase
 
@@ -393,3 +399,73 @@ class HTTPAndCLITests(BaseKBTestCase):
                     urllib.request.urlopen(req, timeout=5)
                 self.assertEqual(ctx.exception.code, 403)
                 self.assertIsNone(ctx.exception.headers.get("Access-Control-Allow-Origin"))
+
+    def test_pwa_manifest_icons_service_worker_and_silent_launcher(self) -> None:
+        manifest_req = urllib.request.Request(f"{self.base_url}/manifest.webmanifest", method="GET")
+        with urllib.request.urlopen(manifest_req, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("Content-Type"), "application/manifest+json; charset=utf-8")
+            self.assertEqual(resp.headers.get("Cache-Control"), "no-store")
+            manifest = json.loads(resp.read().decode("utf-8"))
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(manifest["short_name"], "Muster")
+        icon_sizes = {icon.get("sizes") for icon in manifest.get("icons", [])}
+        self.assertIn("192x192", icon_sizes)
+        self.assertIn("512x512", icon_sizes)
+
+        for asset_url, expected_mime in (
+            ("/icons/icon-192.png", "image/png"),
+            ("/icons/icon-512.png", "image/png"),
+            ("/favicon.ico", "image/x-icon"),
+            ("/favicon.svg", "image/svg+xml"),
+        ):
+            req = urllib.request.Request(f"{self.base_url}{asset_url}", method="GET")
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Content-Type"), expected_mime)
+
+        sw_req = urllib.request.Request(f"{self.base_url}/sw.js", method="GET")
+        with urllib.request.urlopen(sw_req, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("Content-Type"), "application/javascript; charset=utf-8")
+            self.assertEqual(resp.headers.get("Cache-Control"), "no-store")
+            self.assertEqual(resp.headers.get("Service-Worker-Allowed"), "/")
+            self.assertIn("SHELL_CACHE", resp.read().decode("utf-8"))
+
+        # Reusing an already-running server returns False without binding conflict
+        reused = launcher.ensure_background_server(host="127.0.0.1", port=self.port)
+        self.assertFalse(reused)
+        self.assertTrue(launcher.is_muster_server_ready(self.base_url))
+
+        cmd = launcher.build_browser_app_command(Path("msedge.exe"), self.base_url)
+        self.assertEqual(cmd, ["msedge.exe", f"--app={self.base_url}"])
+
+        # Spawning on a fresh port starts silently and cleans up cleanly
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind(("127.0.0.1", 0))
+            free_port = int(sock.getsockname()[1])
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as bg_tmp:
+            bg_db = Path(bg_tmp) / "bg.db"
+            started = launcher.ensure_background_server(
+                host="127.0.0.1",
+                port=free_port,
+                db_path=bg_db,
+                wait_timeout_s=10.0,
+            )
+            pid_file = Path(bg_tmp) / "server.pid"
+            try:
+                self.assertTrue(started)
+                self.assertTrue(launcher.is_muster_server_ready(f"http://127.0.0.1:{free_port}"))
+                self.assertTrue(pid_file.is_file())
+            finally:
+                if pid_file.is_file():
+                    pid = int(pid_file.read_text(encoding="utf-8").strip())
+                    try:
+                        os.kill(pid, signal.SIGTERM)
+                    except OSError:
+                        pass
+                    for _ in range(30):
+                        if not launcher.is_server_listening("127.0.0.1", free_port, timeout=0.1):
+                            break
+                        time.sleep(0.1)
