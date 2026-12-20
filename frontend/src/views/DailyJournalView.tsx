@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, Plus } from "lucide-react";
-import { api } from "../lib/api";
+import { api, errorMessage } from "../lib/api";
 import { formatDisplayDate } from "../lib/date";
 import { DailyLogCard, StandaloneConceptsList } from "../components/common/Cards";
 import JournalDateCalendar from "../components/common/JournalDateCalendar";
@@ -40,11 +40,12 @@ export default function DailyJournalView({
   onDeleteLog,
   showToast,
 }: DailyJournalViewProps) {
-  const activeDate = selectedDate || serverToday;
+  const [recentDays, setRecentDays] = useState<ActivityDay[]>([]);
+  const [daysLoaded, setDaysLoaded] = useState(false);
+  const activeDate = selectedDate || serverToday || recentDays[0]?.date || "";
   const [calendarMonth, setCalendarMonth] = useState((activeDate || "").slice(0, 7));
   const [overview, setOverview] = useState<DayOverview | null>(null);
   const [activeMap, setActiveMap] = useState<Record<string, ActivityDay>>({});
-  const [recentDays, setRecentDays] = useState<ActivityDay[]>([]);
   const [loading, setLoading] = useState(true);
   const [monthLoading, setMonthLoading] = useState(false);
 
@@ -55,18 +56,36 @@ export default function DailyJournalView({
   }, [activeDate]);
 
   useEffect(() => {
-    if (!activeDate) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const rec = await api<{ days?: ActivityDay[] }>("/api/daily/days?limit=15");
+        if (!cancelled) setRecentDays(rec.days || []);
+      } catch (err) {
+        if (!cancelled) showToast(errorMessage(err), true);
+      } finally {
+        if (!cancelled) setDaysLoaded(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey, showToast]);
+
+  useEffect(() => {
+    if (!activeDate) {
+      setOverview(null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     (async () => {
       setLoading(true);
       try {
-        const [ov, rec] = await Promise.all([
-          api<DayOverview>(`/api/daily?date=${encodeURIComponent(activeDate)}`),
-          api<{ days?: ActivityDay[] }>("/api/daily/days?limit=15"),
-        ]);
-        if (cancelled) return;
-        setOverview(ov);
-        setRecentDays(rec.days || []);
+        const ov = await api<DayOverview>(`/api/daily?date=${encodeURIComponent(activeDate)}`);
+        if (!cancelled) setOverview(ov);
+      } catch (err) {
+        if (!cancelled) showToast(errorMessage(err), true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -74,7 +93,7 @@ export default function DailyJournalView({
     return () => {
       cancelled = true;
     };
-  }, [activeDate, refreshKey]);
+  }, [activeDate, refreshKey, showToast]);
 
   useEffect(() => {
     if (!calendarMonth) return;
@@ -89,6 +108,8 @@ export default function DailyJournalView({
         const map: Record<string, ActivityDay> = {};
         for (const d of monthDays.days || []) map[d.date] = d;
         setActiveMap(map);
+      } catch {
+        // Ignore transient month fetch error; timeline remains usable
       } finally {
         if (!cancelled) setMonthLoading(false);
       }
@@ -98,11 +119,26 @@ export default function DailyJournalView({
     };
   }, [calendarMonth, refreshKey]);
 
-  if (!activeDate || !serverToday || !calendarMonth) {
+  if (!daysLoaded && !activeDate) {
     return <div className="h-64 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-obsidian-800" />;
   }
 
-  const isSelectedFuture = activeDate > serverToday;
+  if (!activeDate) {
+    return (
+      <div className="rounded-2xl border border-dashed border-sand-300 bg-white p-10 text-center dark:border-obsidian-700 dark:bg-obsidian-900">
+        <CalendarDays className="mx-auto mb-2 h-8 w-8 text-sage-400 dark:text-sage-500" />
+        <h3 className="text-base font-bold text-stone-800 dark:text-[#f3f1ec]">
+          Daily Journal is waiting for verified date or logged entries
+        </h3>
+        <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
+          Connect to the internet so today&apos;s external clock can be verified, then start logging.
+        </p>
+      </div>
+    );
+  }
+
+  const isSelectedFuture = Boolean(serverToday && activeDate > serverToday);
+  const canLog = Boolean(serverToday && !isSelectedFuture);
   const summary = overview?.summary;
 
   return (
@@ -118,7 +154,7 @@ export default function DailyJournalView({
         </div>
         <button
           type="button"
-          disabled={isSelectedFuture}
+          disabled={!canLog}
           onClick={() => onOpenLogModal({ date: activeDate })}
           className="inline-flex items-center gap-2 rounded-xl bg-sage-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-sage-700 dark:hover:bg-sage-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -134,16 +170,16 @@ export default function DailyJournalView({
             <div className="mb-3 flex items-end gap-2">
               <div className="min-w-0 flex-1">
                 <label className="mb-1.5 block text-xs font-semibold text-stone-600 dark:text-stone-300">
-                  Jump to exact date (max {serverToday})
+                  {serverToday ? `Jump to exact date (max ${serverToday})` : "Jump to exact date"}
                 </label>
                 <input
                   type="date"
-                  max={serverToday}
+                  max={serverToday || undefined}
                   value={activeDate}
                   onChange={(e) => {
                     const val = e.target.value;
                     if (!val) return;
-                    if (val > serverToday) {
+                    if (serverToday && val > serverToday) {
                       showToast(`Future dates are disabled. Verified today is ${serverToday}.`, true);
                       return;
                     }
@@ -154,8 +190,9 @@ export default function DailyJournalView({
               </div>
               <button
                 type="button"
+                disabled={!serverToday}
                 onClick={() => onSelectDate(serverToday)}
-                className="shrink-0 rounded-xl border border-sand-200 bg-sand-50 px-3 py-2 text-xs font-semibold text-sage-700 hover:bg-sage-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-sage-300 dark:hover:bg-obsidian-700"
+                className="shrink-0 rounded-xl border border-sand-200 bg-sand-50 px-3 py-2 text-xs font-semibold text-sage-700 hover:bg-sage-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-sage-300 dark:hover:bg-obsidian-700"
               >
                 Today
               </button>
@@ -256,7 +293,7 @@ export default function DailyJournalView({
                   ? `Future dates cannot be logged. Verified today is ${serverToday}.`
                   : "Register what you studied or practiced on this day."}
               </p>
-              {!isSelectedFuture && (
+              {canLog && (
                 <button
                   type="button"
                   onClick={() => onOpenLogModal({ date: activeDate })}

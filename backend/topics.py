@@ -7,7 +7,7 @@ from typing import Any
 
 from .config import VALID_RESOURCE_KINDS
 from .exceptions import NotFoundError, ValidationError
-from .external_time import now_iso
+from .external_time import audit_now_iso as now_iso
 from .utils import build_fts_query, clean_snippet, escape_like, normalize_tags
 
 

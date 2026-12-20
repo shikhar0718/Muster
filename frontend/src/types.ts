@@ -134,6 +134,8 @@ export interface DayOverview {
 
 export interface DashboardData {
   today: string;
+  time_verified?: boolean;
+  time_error?: string;
   stats: {
     subjects: number;
     topics: number;

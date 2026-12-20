@@ -121,13 +121,24 @@ export default function JournalDateCalendar({
     [themeMode, isDark]
   );
 
-  const maxMonth = serverToday.slice(0, 7);
-  const maxYear = Number(serverToday.slice(0, 4));
-  const clampedValue = value && value <= serverToday ? value : serverToday;
+  const hasServerToday = Boolean(serverToday);
+  const maxMonth = hasServerToday ? serverToday.slice(0, 7) : "";
+  const maxYear = hasServerToday ? Number(serverToday.slice(0, 4)) : 0;
+  const clampedValue =
+    value && (!hasServerToday || value <= serverToday) ? value : serverToday || value;
 
-  const selectedDay = useMemo<Dayjs>(() => dayjs(clampedValue), [clampedValue]);
-  const maxDay = useMemo<Dayjs>(() => dayjs(serverToday), [serverToday]);
-  const referenceDay = useMemo<Dayjs>(() => dayjs(serverToday), [serverToday]);
+  const selectedDay = useMemo<Dayjs | null>(
+    () => (clampedValue ? dayjs(clampedValue) : null),
+    [clampedValue]
+  );
+  const maxDay = useMemo<Dayjs | undefined>(
+    () => (hasServerToday ? dayjs(serverToday) : undefined),
+    [hasServerToday, serverToday]
+  );
+  const referenceDay = useMemo<Dayjs | undefined>(
+    () => (hasServerToday ? dayjs(serverToday) : clampedValue ? dayjs(clampedValue) : undefined),
+    [hasServerToday, serverToday, clampedValue]
+  );
 
   const contextValue = useMemo<CalendarActivityContextValue>(
     () => ({ activeMap, serverToday }),
@@ -143,14 +154,14 @@ export default function JournalDateCalendar({
             referenceDate={referenceDay}
             maxDate={maxDay}
             loading={loading}
-            shouldDisableDate={(day) => day.format("YYYY-MM-DD") > serverToday}
-            shouldDisableMonth={(month) => month.format("YYYY-MM") > maxMonth}
-            shouldDisableYear={(year) => year.year() > maxYear}
+            shouldDisableDate={(day) => Boolean(hasServerToday && day.format("YYYY-MM-DD") > serverToday)}
+            shouldDisableMonth={(month) => Boolean(hasServerToday && month.format("YYYY-MM") > maxMonth)}
+            shouldDisableYear={(year) => Boolean(hasServerToday && year.year() > maxYear)}
             onMonthChange={(newMonth) => onMonthChange(newMonth.format("YYYY-MM"))}
             onChange={(newValue) => {
               if (!newValue || !newValue.isValid()) return;
               const iso = newValue.format("YYYY-MM-DD");
-              if (iso > serverToday) {
+              if (hasServerToday && iso > serverToday) {
                 onFutureBlocked?.(iso);
                 return;
               }

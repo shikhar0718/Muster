@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .exceptions import ValidationError
-from .external_time import now_iso, today_str
+from .external_time import audit_now_iso, today_str
 from .utils import slugify_filename
 
 
@@ -19,7 +19,7 @@ class ExportSeedMixin:
         topics = [self.get_topic(t["id"]) for t in self.list_topics()]  # type: ignore[attr-defined]
         days = [self.get_day_overview(d["date"]) for d in self.list_learning_days(limit=10000)]  # type: ignore[attr-defined]
         return {
-            "exported_at": now_iso(),
+            "exported_at": audit_now_iso(),
             "subjects": subjects,
             "topics": topics,
             "daily_logs": days,

@@ -45,9 +45,10 @@ export default function DashboardEmptyState({
           <button
             type="button"
             onClick={onSeedSample}
-            className="inline-flex items-center gap-2 rounded-xl border border-sage-300 bg-sage-50/80 px-4 py-2.5 text-sm font-semibold text-sage-800 transition hover:bg-sage-100 dark:border-sage-500/35 dark:bg-sage-500/15 dark:text-sage-200 dark:hover:bg-sage-500/25"
+            disabled={!today}
+            className="inline-flex items-center gap-2 rounded-xl border border-sage-300 bg-sage-50/80 px-4 py-2.5 text-sm font-semibold text-sage-800 transition hover:bg-sage-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sage-500/35 dark:bg-sage-500/15 dark:text-sage-200 dark:hover:bg-sage-500/25"
           >
-            Load Sample Data ({today})
+            {today ? `Load Sample Data (${today})` : "Load Sample Data (requires online time)"}
           </button>
         </div>
       </div>

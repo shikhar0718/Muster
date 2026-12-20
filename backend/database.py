@@ -10,7 +10,7 @@ from typing import Any
 
 from .config import DEFAULT_DB_PATH, DEFAULT_NOTES_DIR
 from .exceptions import ValidationError
-from .external_time import now_iso
+from .external_time import audit_now_iso
 
 
 class _ClosingConnection(sqlite3.Connection):
@@ -57,10 +57,12 @@ class BaseStore:
         return conn
 
     @staticmethod
-    def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> bool:
         cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
         if column not in cols:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+            return True
+        return False
 
     @staticmethod
     def _init_fts(conn: sqlite3.Connection) -> None:
@@ -250,15 +252,16 @@ class BaseStore:
             self._ensure_column(conn, "concepts", "note_file", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "concepts", "note_mtime_ns", "INTEGER NOT NULL DEFAULT 0")
             self._ensure_column(conn, "concepts", "note_size", "INTEGER NOT NULL DEFAULT -1")
-            self._ensure_column(conn, "concepts", "learned_date", "TEXT NOT NULL DEFAULT ''")
+            added_learned_date = self._ensure_column(conn, "concepts", "learned_date", "TEXT NOT NULL DEFAULT ''")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_concepts_learned_date ON concepts(learned_date)")
-            conn.execute(
-                """
-                UPDATE concepts
-                SET learned_date = SUBSTR(created_at, 1, 10)
-                WHERE learned_date = '' AND LENGTH(created_at) >= 10
-                """
-            )
+            if added_learned_date:
+                conn.execute(
+                    """
+                    UPDATE concepts
+                    SET learned_date = SUBSTR(created_at, 1, 10)
+                    WHERE learned_date = '' AND LENGTH(created_at) >= 10
+                    """
+                )
             self._init_fts(conn)
 
     @staticmethod
@@ -273,4 +276,4 @@ class BaseStore:
         return cleaned
 
     def _touch_topic(self, conn: sqlite3.Connection, topic_id: int, ts: str | None = None) -> None:
-        conn.execute("UPDATE topics SET updated_at = ? WHERE id = ?", (ts or now_iso(), topic_id))
+        conn.execute("UPDATE topics SET updated_at = ? WHERE id = ?", (ts or audit_now_iso(), topic_id))

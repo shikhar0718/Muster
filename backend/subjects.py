@@ -7,7 +7,7 @@ from typing import Any
 
 from .config import SUBJECT_PALETTE
 from .exceptions import NotFoundError, ValidationError
-from .external_time import now_iso
+from .external_time import audit_now_iso as now_iso
 
 
 class SubjectsMixin:

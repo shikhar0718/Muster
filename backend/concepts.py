@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from .config import VALID_MASTERY
-from .exceptions import NotFoundError, ValidationError
-from .external_time import now_iso, validate_not_future_date
+from .exceptions import ExternalTimeError, NotFoundError, ValidationError
+from .external_time import audit_now_iso, now_iso, validate_not_future_date
 
 
 class ConceptsMixin:
@@ -99,12 +99,16 @@ class ConceptsMixin:
         if mastery not in VALID_MASTERY:
             raise ValidationError(f"Invalid mastery '{mastery}'. Expected one of {VALID_MASTERY}.")
         topic = self.get_topic(topic_id)  # type: ignore[attr-defined]
-        ts = now_iso()
-        clean_learned_date = (
-            validate_not_future_date(learned_date, current_today=ts[:10])
-            if learned_date
-            else ts[:10]
-        )
+        if learned_date:
+            ts = now_iso()
+            clean_learned_date = validate_not_future_date(learned_date, current_today=ts[:10])
+        else:
+            try:
+                ts = now_iso()
+                clean_learned_date = ts[:10]
+            except ExternalTimeError:
+                ts = audit_now_iso()
+                clean_learned_date = ""
         if note_filename and note_filename.strip():
             self._resolve_explicit_note_relpath(  # type: ignore[attr-defined]
                 note_filename,
@@ -165,7 +169,7 @@ class ConceptsMixin:
         new_mastery = mastery if mastery is not None else current["mastery"]
         if new_mastery not in VALID_MASTERY:
             raise ValidationError(f"Invalid mastery '{new_mastery}'. Expected one of {VALID_MASTERY}.")
-        ts = now_iso()
+        ts = audit_now_iso()
         with self._connect() as conn:  # type: ignore[attr-defined]
             conn.execute(
                 """

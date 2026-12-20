@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { WifiOff } from "lucide-react";
 import { api, apiUrl, errorMessage } from "./lib/api";
 import BootErrorCard from "./components/layout/BootErrorCard";
 import Sidebar from "./components/layout/Sidebar";
@@ -15,6 +16,7 @@ import SubjectsView from "./views/SubjectsView";
 import TopicDetailView from "./views/TopicDetailView";
 import type {
   ModalState,
+  LogModalDefaults,
   NavigateFn,
   NavigateParams,
   ShowToastFn,
@@ -43,10 +45,12 @@ export default function App() {
   const [allTopics, setAllTopics] = useState<Topic[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
   const [bootError, setBootError] = useState("");
+  const [timeError, setTimeError] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const lastTimeCheckRef = useRef(0);
 
   const [theme, setTheme] = useState<ThemeMode>(() =>
     localStorage.getItem("kb_theme") === "dark" ? "dark" : "light"
@@ -65,27 +69,64 @@ export default function App() {
     }, 3200);
   }, []);
 
-  const loadMetadata = useCallback(async () => {
+  const verifyExternalTime = useCallback(async (force = false) => {
+    lastTimeCheckRef.current = Date.now();
     try {
-      const [timeRes, sRes, tRes] = await Promise.all([
-        api<TimeInfoResponse>("/api/time"),
-        api<{ subjects?: Subject[] }>("/api/subjects"),
-        api<{ topics?: Topic[] }>("/api/topics"),
-      ]);
+      const timeRes = await api<TimeInfoResponse>(force ? "/api/time?refresh=1" : "/api/time");
       const verifiedToday = timeRes.today || "";
       setServerToday(verifiedToday);
       setSelectedDate((prev) => prev || verifiedToday);
+      setTimeError("");
+    } catch (err) {
+      setTimeError(errorMessage(err));
+    }
+  }, []);
+
+  const loadMetadata = useCallback(async () => {
+    const timePromise = verifyExternalTime();
+    try {
+      const [sRes, tRes] = await Promise.all([
+        api<{ subjects?: Subject[] }>("/api/subjects"),
+        api<{ topics?: Topic[] }>("/api/topics"),
+      ]);
       setSubjects(sRes.subjects || []);
       setAllTopics(tRes.topics || []);
       setBootError("");
     } catch (err) {
       setBootError(errorMessage(err));
     }
-  }, []);
+    await timePromise;
+  }, [verifyExternalTime]);
 
   useEffect(() => {
     loadMetadata();
   }, [loadMetadata, refreshKey]);
+
+  useEffect(() => {
+    const maybeRefresh = () => {
+      if (document.visibilityState === "hidden") return;
+      if (Date.now() - lastTimeCheckRef.current >= 60_000) {
+        verifyExternalTime();
+      }
+    };
+    window.addEventListener("focus", maybeRefresh);
+    document.addEventListener("visibilitychange", maybeRefresh);
+    return () => {
+      window.removeEventListener("focus", maybeRefresh);
+      document.removeEventListener("visibilitychange", maybeRefresh);
+    };
+  }, [verifyExternalTime]);
+
+  const openLogModal = useCallback(
+    (defaults?: LogModalDefaults) => {
+      if (!serverToday) {
+        showToast("Offline mode: verify external time when online to log daily entries.", true);
+        return;
+      }
+      setModal({ type: "log", defaults });
+    },
+    [serverToday, showToast]
+  );
 
   const bumpRefresh = useCallback(() => {
     setRefreshKey((k) => k + 1);
@@ -185,14 +226,11 @@ export default function App() {
         onCloseMobile={() => setMobileMenuOpen(false)}
         onNavigate={navigate}
         onOpenLogModal={() =>
-          setModal({
-            type: "log",
-            defaults: {
-              date:
-                view === "daily" && selectedDate && (!serverToday || selectedDate <= serverToday)
-                  ? selectedDate
-                  : serverToday,
-            },
+          openLogModal({
+            date:
+              view === "daily" && selectedDate && (!serverToday || selectedDate <= serverToday)
+                ? selectedDate
+                : serverToday,
           })
         }
         onOpenSubjectModal={() => setModal({ type: "subject", existing: null })}
@@ -213,13 +251,32 @@ export default function App() {
         />
 
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
+          {!bootError && timeError && !serverToday && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
+              <div className="flex min-w-0 items-center gap-2">
+                <WifiOff className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  Offline study mode: external clock is unverified ({timeError}). Reading, searching,
+                  and editing <code className="font-mono">.md</code> notes still work; daily logging
+                  is paused until online.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => verifyExternalTime(true)}
+                className="shrink-0 rounded-lg border border-amber-400/70 bg-white px-3 py-1 font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-400/40 dark:bg-obsidian-900 dark:text-amber-200 dark:hover:bg-obsidian-800"
+              >
+                Retry Verification
+              </button>
+            </div>
+          )}
           {bootError ? (
             <BootErrorCard error={bootError} onRetry={loadMetadata} />
           ) : view === "dashboard" ? (
             <DashboardView
               refreshKey={refreshKey}
               onNavigate={navigate}
-              onOpenLogModal={(defaults) => setModal({ type: "log", defaults })}
+              onOpenLogModal={openLogModal}
               onOpenSubjectModal={() => setModal({ type: "subject", existing: null })}
               onSeedSample={handleSeedSample}
             />
@@ -231,7 +288,7 @@ export default function App() {
               refreshKey={refreshKey}
               onSelectDate={(d) => navigate("daily", { date: d })}
               onNavigate={navigate}
-              onOpenLogModal={(defaults) => setModal({ type: "log", defaults })}
+              onOpenLogModal={openLogModal}
               onEditLog={(log) => setModal({ type: "editLog", log })}
               onDeleteLog={handleDeleteLog}
               showToast={showToast}
@@ -261,7 +318,7 @@ export default function App() {
               onNavigate={navigate}
               onEditTopic={(topic) => setModal({ type: "topic", existing: topic })}
               onDeleteTopic={handleDeleteTopic}
-              onOpenLogModal={(defaults) => setModal({ type: "log", defaults })}
+              onOpenLogModal={openLogModal}
               onOpenConceptModal={(tid, existing) => setModal({ type: "concept", topicId: tid, existing })}
               onOpenResourceModal={(tid) => setModal({ type: "resource", topicId: tid })}
               onOpenLinkTopicModal={(topic) => setModal({ type: "linkTopic", topic })}

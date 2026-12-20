@@ -47,6 +47,11 @@ export default function SearchView({
           setTopicResults(tRes.topics || []);
           setUnified(allRes);
         }
+      } catch {
+        if (!cancelled) {
+          setTopicResults([]);
+          setUnified(null);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }

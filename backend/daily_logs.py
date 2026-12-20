@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .exceptions import NotFoundError, ValidationError
+from .exceptions import ExternalTimeError, NotFoundError, ValidationError
 from .external_time import now_iso, today_str, validate_date, validate_not_future_date
 
 
@@ -397,7 +397,7 @@ class DailyLogsMixin:
                     JOIN topics t ON t.id = c.topic_id
                     JOIN subjects s ON s.id = t.subject_id
                     WHERE c.daily_log_id IS NULL
-                      AND COALESCE(NULLIF(c.learned_date, ''), SUBSTR(c.created_at, 1, 10)) = ?
+                      AND c.learned_date = ?
                     ORDER BY c.created_at ASC, c.id ASC
                     """,
                     (clean_date,),
@@ -457,7 +457,7 @@ class DailyLogsMixin:
                     UNION ALL
 
                     SELECT
-                        COALESCE(NULLIF(c.learned_date, ''), SUBSTR(c.created_at, 1, 10)) AS activity_date,
+                        c.learned_date AS activity_date,
                         c.topic_id AS topic_id,
                         t.subject_id AS subject_id,
                         t.name AS topic_name,
@@ -466,7 +466,7 @@ class DailyLogsMixin:
                         0 AS minutes
                     FROM concepts c
                     JOIN topics t ON t.id = c.topic_id
-                    WHERE c.daily_log_id IS NULL
+                    WHERE c.daily_log_id IS NULL AND c.learned_date != ''
                 )
                 SELECT
                     activity_date AS date,
@@ -488,7 +488,15 @@ class DailyLogsMixin:
             return [dict(r) for r in rows]
 
     def get_dashboard(self) -> dict[str, Any]:
-        today = today_str()
+        time_verified = True
+        time_error = ""
+        try:
+            today = today_str()
+        except ExternalTimeError as exc:
+            today = ""
+            time_verified = False
+            time_error = str(exc)
+
         with self._connect() as conn:  # type: ignore[attr-defined]
             stats = {
                 "subjects": conn.execute("SELECT COUNT(*) FROM subjects").fetchone()[0],
@@ -504,9 +512,9 @@ class DailyLogsMixin:
                     SELECT COUNT(*) FROM (
                         SELECT learned_date AS activity_date FROM daily_logs
                         UNION
-                        SELECT COALESCE(NULLIF(learned_date, ''), SUBSTR(created_at, 1, 10)) AS activity_date
+                        SELECT learned_date AS activity_date
                         FROM concepts
-                        WHERE daily_log_id IS NULL
+                        WHERE daily_log_id IS NULL AND learned_date != ''
                     )
                     """
                 ).fetchone()[0],
@@ -529,10 +537,31 @@ class DailyLogsMixin:
                     """
                 ).fetchall()
             ]
+        today_overview = (
+            self.get_day_overview(today)
+            if today
+            else {
+                "date": "",
+                "logs": [],
+                "standalone_concepts": [],
+                "summary": {
+                    "entry_count": 0,
+                    "standalone_concept_count": 0,
+                    "concept_count": 0,
+                    "subject_count": 0,
+                    "topic_count": 0,
+                    "subjects": [],
+                    "topics": [],
+                    "total_minutes": 0,
+                },
+            }
+        )
         return {
             "today": today,
+            "time_verified": time_verified,
+            "time_error": time_error,
             "stats": stats,
-            "today_overview": self.get_day_overview(today),
+            "today_overview": today_overview,
             "recent_logs": recent_logs,
             "recent_days": self.list_learning_days(limit=14),
             "subjects": self.list_subjects(),  # type: ignore[attr-defined]

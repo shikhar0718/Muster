@@ -82,7 +82,14 @@ export default function DashboardView({
     );
   }
 
-  const { stats, today, today_overview: todayOverview, recent_days: recentDays, recent_topics: recentTopics } = data;
+  const {
+    stats,
+    today,
+    time_verified: timeVerified = Boolean(today),
+    today_overview: todayOverview,
+    recent_days: recentDays,
+    recent_topics: recentTopics,
+  } = data;
 
   if (stats.subjects === 0 && stats.logs === 0) {
     return (
@@ -94,6 +101,8 @@ export default function DashboardView({
       />
     );
   }
+
+  const fallbackDay = today || recentDays[0]?.date || "";
 
   const kpis = [
     {
@@ -126,7 +135,7 @@ export default function DashboardView({
       foot: `${stats.logs} daily entries`,
       icon: Flame,
       color: "text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-500/15",
-      onClick: () => onNavigate("daily", { date: today }),
+      onClick: () => onNavigate("daily", { date: fallbackDay }),
     },
   ];
 
@@ -138,13 +147,13 @@ export default function DashboardView({
             Knowledge Dashboard
           </h1>
           <p className="mt-0.5 text-sm text-stone-500 dark:text-stone-400">
-            {formatDisplayDate(today)}
+            {today ? formatDisplayDate(today) : "Offline read & study mode"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => onNavigate("daily", { date: today })}
+            onClick={() => onNavigate("daily", { date: fallbackDay })}
             className="inline-flex items-center gap-2 rounded-xl border border-sand-200 bg-white px-3.5 py-2 text-sm font-semibold text-stone-700 shadow-xs hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
           >
             <CalendarDays className="h-4 w-4 text-sage-600 dark:text-sage-400" />
@@ -187,6 +196,8 @@ export default function DashboardView({
 
       <ActivityHeatmap
         today={today}
+        anchorDate={recentDays[0]?.date}
+        isOfflinePreview={!timeVerified}
         activityDays={activityDays}
         onSelectDate={(d) => onNavigate("daily", { date: d })}
       />
@@ -195,7 +206,10 @@ export default function DashboardView({
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">
-              Today&apos;s Learning <span className="font-mono text-xs text-stone-400">({today})</span>
+              Today&apos;s Learning{" "}
+              <span className="font-mono text-xs text-stone-400">
+                ({today || "date unverified offline"})
+              </span>
             </h2>
           </div>
           <button
@@ -208,7 +222,13 @@ export default function DashboardView({
           </button>
         </div>
 
-        {todayOverview.logs.length > 0 || (todayOverview.standalone_concepts?.length ?? 0) > 0 ? (
+        {!timeVerified ? (
+          <div className="rounded-xl border border-dashed border-sand-300 bg-sand-50/60 p-6 text-center dark:border-obsidian-700 dark:bg-obsidian-850">
+            <p className="text-sm text-stone-500 dark:text-stone-400">
+              Offline mode — connect to verify today&apos;s external date and record today&apos;s learning.
+            </p>
+          </div>
+        ) : todayOverview.logs.length > 0 || (todayOverview.standalone_concepts?.length ?? 0) > 0 ? (
           <div className="space-y-3">
             {todayOverview.logs.map((log) => (
               <DailyLogCard

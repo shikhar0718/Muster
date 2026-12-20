@@ -19,6 +19,7 @@ from .exceptions import (
 )
 from .external_time import (
     NTP_EPOCH_DELTA,
+    audit_now_iso,
     get_external_time_info,
     get_external_utc_now,
     now_iso,
@@ -45,6 +46,7 @@ __all__ = [
     "NTP_EPOCH_DELTA",
     "NotFoundError",
     "ValidationError",
+    "audit_now_iso",
     "get_external_time_info",
     "get_external_utc_now",
     "now_iso",

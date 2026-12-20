@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .exceptions import FilenameConflictError, ValidationError
-from .external_time import now_iso
+from .external_time import audit_now_iso as now_iso
 from .utils import slugify_filename
 
 

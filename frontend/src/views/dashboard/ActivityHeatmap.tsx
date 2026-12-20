@@ -4,16 +4,22 @@ import type { ActivityDay } from "../../types";
 
 export interface ActivityHeatmapProps {
   today: string;
+  anchorDate?: string;
+  isOfflinePreview?: boolean;
   activityDays: Record<string, ActivityDay>;
   onSelectDate: (date: string) => void;
 }
 
 export default function ActivityHeatmap({
   today,
+  anchorDate,
+  isOfflinePreview = false,
   activityDays,
   onSelectDate,
 }: ActivityHeatmapProps) {
-  const heatmapDates = Array.from({ length: 28 }, (_, i) => shiftIsoDate(today, i - 27));
+  const effectiveAnchor = today || anchorDate || "";
+  if (!effectiveAnchor) return null;
+  const heatmapDates = Array.from({ length: 28 }, (_, i) => shiftIsoDate(effectiveAnchor, i - 27));
 
   return (
     <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
@@ -24,7 +30,11 @@ export default function ActivityHeatmap({
             Last 28 Days Activity
           </h2>
         </div>
-        <span className="text-xs text-stone-400">Click any day to inspect what you learned</span>
+        <span className="text-xs text-stone-400">
+          {isOfflinePreview
+            ? "Offline preview anchored to last active day"
+            : "Click any day to inspect what you learned"}
+        </span>
       </div>
       <div className="grid grid-cols-14 gap-1.5 sm:grid-cols-28">
         {heatmapDates.map((d) => {
