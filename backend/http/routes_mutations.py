@@ -157,6 +157,17 @@ def dispatch_post(
         handler.send_json(HTTPStatus.OK, kb.export_markdown(export_dir))
         return
 
+    if path == "/api/import/json":
+        payload = body.get("data") if isinstance(body.get("data"), dict) else body
+        replace = bool(body.get("replace"))
+        handler.send_json(HTTPStatus.OK, kb.import_json(payload, replace=replace))
+        return
+
+    if path == "/api/import/markdown":
+        subfolder = str(body.get("subfolder") or "")
+        handler.send_json(HTTPStatus.OK, kb.import_markdown_folder(subfolder=subfolder))
+        return
+
     if path == "/api/seed":
         handler.send_json(HTTPStatus.CREATED, kb.seed_sample_data())
         return

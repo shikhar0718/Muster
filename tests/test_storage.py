@@ -274,3 +274,57 @@ class StorageCoreTests(BaseKBTestCase):
         review_all = self.kb.search_all("", mastery="learning")
         self.assertEqual([c["title"] for c in review_all["concepts"]], ["Chain Rule"])
         self.assertEqual([t["name"] for t in review_all["topics"]], ["Calculus"])
+
+    def test_json_restore_idempotent_and_bulk_markdown_folder_ingestion(self) -> None:
+        subj = self.kb.create_subject("Networks", "Networking fundamentals")
+        topic = self.kb.create_topic(subj["id"], "TCP", tags="transport")
+        http_topic = self.kb.create_topic(subj["id"], "HTTP")
+        self.kb.add_concept(topic["id"], "Three-Way Handshake", mastery="familiar")
+        self.kb.add_resource(topic["id"], "RFC 9293", url="https://datatracker.ietf.org/doc/html/rfc9293", kind="docs")
+        self.kb.link_related_topics(topic["id"], http_topic["id"], "HTTP runs over TCP")
+        self.kb.create_daily_log(
+            learned_date="2026-12-18",
+            topic_id=topic["id"],
+            title="Studied congestion window",
+            duration_minutes=40,
+        )
+        backup = self.kb.export_json()
+
+        # Re-importing into a fresh KnowledgeBase restores everything idempotently
+        kb2_dir = Path(self.tmp.name) / "restored_kb"
+        kb2_dir.mkdir()
+        kb2 = self.kb.__class__(kb2_dir / "kb.db", notes_dir=kb2_dir / "notes")
+        res1 = kb2.import_json(backup)
+        self.assertEqual(res1["subjects_added"], 1)
+        self.assertEqual(res1["topics_added"], 2)
+        self.assertEqual(res1["concepts_added"], 1)
+        self.assertEqual(res1["resources_added"], 1)
+        self.assertEqual(res1["relations_added"], 1)
+        self.assertEqual(res1["logs_added"], 1)
+
+        res2 = kb2.import_json(backup)
+        self.assertEqual(res2["subjects_added"], 0)
+        self.assertEqual(res2["topics_added"], 0)
+        self.assertEqual(res2["resources_added"], 0)
+        self.assertEqual(res2["relations_added"], 0)
+        self.assertEqual(res2["logs_added"], 0)
+
+        # Drop raw Markdown study notes into kb2.notes_dir and bulk ingest them
+        (kb2.notes_dir / "Distributed Systems" / "Consensus").mkdir(parents=True, exist_ok=True)
+        (kb2.notes_dir / "Distributed Systems" / "Consensus" / "raft.md").write_text(
+            "# Raft Consensus\n\nLeader election and log replication.\n",
+            encoding="utf-8",
+        )
+        (kb2.notes_dir / "Distributed Systems" / "overview.md").write_text(
+            "# Distributed Systems Overview\n\nCAP & PACELC.\n",
+            encoding="utf-8",
+        )
+        (kb2.notes_dir / "assets").mkdir(parents=True, exist_ok=True)
+        (kb2.notes_dir / "assets" / "ignored.md").write_text("# Should Ignore", encoding="utf-8")
+
+        scanned = kb2.import_markdown_folder()
+        self.assertEqual(scanned["subjects_created"], 1)
+        self.assertEqual(scanned["topics_imported"], 2)
+        self.assertEqual(scanned["concepts_imported"], 1)
+        hits = kb2.search_topics("Leader election", include_content=True)
+        self.assertEqual([h["name"] for h in hits], ["Consensus"])

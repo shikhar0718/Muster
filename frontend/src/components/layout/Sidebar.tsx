@@ -4,11 +4,13 @@ import {
   Download,
   FileDown,
   FolderKanban,
+  FolderSync,
   LayoutDashboard,
   Moon,
   Plus,
   Search,
   Sun,
+  Upload,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -41,6 +43,8 @@ export interface SidebarProps {
   onOpenSubjectModal: () => void;
   onExportMd: () => void;
   onExportJson: () => void;
+  onImportJsonFile: (file: File) => void;
+  onScanMarkdown: () => void;
   onToggleTheme: () => void;
 }
 
@@ -58,6 +62,8 @@ export default function Sidebar({
   onOpenSubjectModal,
   onExportMd,
   onExportJson,
+  onImportJsonFile,
+  onScanMarkdown,
   onToggleTheme,
 }: SidebarProps) {
   const activeTopicSubjectId = allTopics.find((t) => t.id === selectedTopicId)?.subject_id;
@@ -184,33 +190,65 @@ export default function Sidebar({
           )}
         </div>
 
-        <div className="mt-3 flex items-center justify-between gap-1.5 border-t border-sand-200 pt-3 dark:border-obsidian-700/80">
-          <button
-            type="button"
-            onClick={onExportMd}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
-            title="Export Markdown files to exports/"
-          >
-            <FileDown className="h-3.5 w-3.5" />
-            Export MD
-          </button>
-          <button
-            type="button"
-            onClick={onExportJson}
-            className="inline-flex items-center justify-center gap-1 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
-            title="Download JSON backup"
-          >
-            <Download className="h-3.5 w-3.5" />
-            JSON
-          </button>
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            className="inline-flex items-center justify-center rounded-lg border border-sand-200 bg-sand-50 p-1.5 text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
-            title="Toggle Light / Dark theme"
-          >
-            {theme === "dark" ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
-          </button>
+        <div className="mt-3 space-y-1.5 border-t border-sand-200 pt-3 dark:border-obsidian-700/80">
+          <div className="flex items-center justify-between gap-1.5">
+            <button
+              type="button"
+              onClick={onExportMd}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
+              title="Export Markdown files to exports/"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              Export MD
+            </button>
+            <button
+              type="button"
+              onClick={onExportJson}
+              className="inline-flex items-center justify-center gap-1 rounded-lg border border-sand-200 bg-sand-50 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
+              title="Download JSON backup"
+            >
+              <Download className="h-3.5 w-3.5" />
+              JSON
+            </button>
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label="Toggle Light or Dark theme"
+              className="inline-flex items-center justify-center rounded-lg border border-sand-200 bg-sand-50 p-1.5 text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
+              title="Toggle Light / Dark theme"
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-1.5">
+            <button
+              type="button"
+              onClick={onScanMarkdown}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-sand-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-850 dark:text-stone-200 dark:hover:bg-obsidian-800"
+              title="Scan notes/ folder and import .md study files"
+            >
+              <FolderSync className="h-3.5 w-3.5 text-sage-600 dark:text-sage-400" />
+              Import .md
+            </button>
+            <label
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sand-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-850 dark:text-stone-200 dark:hover:bg-obsidian-800"
+              title="Restore or merge a JSON backup file"
+            >
+              <Upload className="h-3.5 w-3.5 text-sage-600 dark:text-sage-400" />
+              Restore JSON
+              <input
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onImportJsonFile(f);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
         </div>
       </aside>
     </>

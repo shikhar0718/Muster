@@ -447,6 +447,65 @@ export default function App() {
     }
   };
 
+  const handleScanMarkdown = async () => {
+    try {
+      const res = await api<{
+        topics_imported: number;
+        concepts_imported: number;
+        synced_existing: number;
+        skipped_existing: number;
+      }>("/api/import/markdown", { method: "POST", body: {} });
+      showToast(
+        `Scanned notes/: imported ${res.topics_imported} topics, ${res.concepts_imported} concepts (${res.synced_existing} synced).`
+      );
+      bumpRefresh();
+    } catch (err) {
+      showToast(errorMessage(err), true);
+    }
+  };
+
+  const handleImportJsonFile = async (file: File) => {
+    let parsed: Record<string, unknown>;
+    try {
+      const raw = await file.text();
+      const obj = JSON.parse(raw);
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+        throw new Error("Backup file must contain a JSON object.");
+      }
+      parsed = obj as Record<string, unknown>;
+    } catch (err) {
+      showToast(errorMessage(err), true);
+      return;
+    }
+
+    const subjCount = Array.isArray(parsed.subjects) ? parsed.subjects.length : 0;
+    const topicCount = Array.isArray(parsed.topics) ? parsed.topics.length : 0;
+    const dayCount = Array.isArray(parsed.daily_logs) ? parsed.daily_logs.length : 0;
+
+    setConfirmState({
+      title: "Restore JSON Backup",
+      message: `Merge "${file.name}" (${subjCount} subjects, ${topicCount} topics, ${dayCount} days) into your current knowledge base? Existing items are preserved.`,
+      confirmLabel: "Import Backup",
+      onConfirm: async () => {
+        try {
+          const res = await api<{
+            subjects_added: number;
+            topics_added: number;
+            concepts_added: number;
+            logs_added: number;
+          }>("/api/import/json", { method: "POST", body: { data: parsed } });
+          showToast(
+            `Restored ${res.subjects_added} subjects, ${res.topics_added} topics, ${res.concepts_added} concepts, ${res.logs_added} logs.`
+          );
+          setConfirmState(null);
+          bumpRefresh();
+        } catch (err) {
+          showToast(errorMessage(err), true);
+        }
+      },
+    });
+  };
+
   const handleSeedSample = async () => {
     try {
       await api("/api/seed", { method: "POST" });
@@ -482,6 +541,8 @@ export default function App() {
         onExportJson={() => {
           window.location.href = apiUrl("/api/export/json");
         }}
+        onImportJsonFile={handleImportJsonFile}
+        onScanMarkdown={handleScanMarkdown}
         onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
       />
 

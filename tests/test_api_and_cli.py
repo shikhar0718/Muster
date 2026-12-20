@@ -212,6 +212,14 @@ class HTTPAndCLITests(BaseKBTestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(json_export["topics"]), 2)
 
+        status, md_scan = self._request("POST", "/api/import/markdown", {})
+        self.assertEqual(status, 200)
+        self.assertIn("topics_imported", md_scan)
+
+        status, json_imp = self._request("POST", "/api/import/json", {"data": json_export})
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(json_imp["skipped_existing"], 1)
+
         status, md_doc = self._request(
             "PUT",
             f"/api/concepts/{concept['id']}/markdown",

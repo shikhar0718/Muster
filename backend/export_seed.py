@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from pathlib import Path
 from typing import Any
 
+from .config import VALID_MASTERY, VALID_RESOURCE_KINDS
 from .exceptions import ValidationError
-from .external_time import audit_now_iso, today_str
-from .utils import slugify_filename
+from .external_time import audit_now_iso, today_str, validate_date
+from .utils import normalize_tags, slugify_filename
 
 
 class ExportSeedMixin:
@@ -262,3 +264,509 @@ class ExportSeedMixin:
         )
 
         return {"seeded": True, "subjects": 3, "topics": 4}
+
+    @staticmethod
+    def _extract_h1_title(markdown_text: str, fallback: str) -> str:
+        for line in (markdown_text or "").splitlines():
+            m = re.match(r"^\s*#\s+(.+?)\s*$", line)
+            if m and m.group(1).strip():
+                return m.group(1).strip()[:200]
+        cleaned = re.sub(r"[-_]+", " ", fallback).strip()
+        return cleaned or fallback
+
+    def import_json(self, payload: dict[str, Any], *, replace: bool = False) -> dict[str, Any]:
+        """Restore/merge subjects, topics, concepts, resources, relations, and daily logs from JSON."""
+        if not isinstance(payload, dict):
+            raise ValidationError("JSON backup must be an object.")
+        if not any(isinstance(payload.get(k), list) for k in ("subjects", "topics", "daily_logs")):
+            raise ValidationError(
+                "Invalid JSON backup: expected 'subjects', 'topics', or 'daily_logs' array."
+            )
+
+        subjects_in = payload.get("subjects") or []
+        topics_in = payload.get("topics") or []
+        days_in = payload.get("daily_logs") or []
+        if not (isinstance(subjects_in, list) and isinstance(topics_in, list) and isinstance(days_in, list)):
+            raise ValidationError("Backup fields 'subjects', 'topics', and 'daily_logs' must be lists.")
+
+        raw_logs: list[dict[str, Any]] = []
+        for entry in days_in:
+            if not isinstance(entry, dict):
+                continue
+            if isinstance(entry.get("logs"), list):
+                fallback_date = str(entry.get("date") or "")
+                for item in entry["logs"]:
+                    if isinstance(item, dict):
+                        copy_item = dict(item)
+                        copy_item.setdefault("learned_date", fallback_date)
+                        raw_logs.append(copy_item)
+            elif "title" in entry or "learned_date" in entry:
+                raw_logs.append(entry)
+
+        # Pre-validate log dates, mastery, resource kinds, and durations before mutating anything.
+        for t in topics_in:
+            if not isinstance(t, dict):
+                raise ValidationError("Each topic entry must be an object.")
+            for c in t.get("concepts") or []:
+                if isinstance(c, dict) and c.get("mastery"):
+                    m_val = str(c["mastery"]).strip().lower()
+                    if m_val not in VALID_MASTERY:
+                        raise ValidationError(f"Invalid concept mastery '{c['mastery']}'.")
+                if isinstance(c, dict) and c.get("learned_date"):
+                    validate_date(str(c["learned_date"]))
+                if isinstance(c, dict) and c.get("note_file"):
+                    self.resolve_note_path(str(c["note_file"]))  # type: ignore[attr-defined]
+            for r in t.get("resources") or []:
+                if isinstance(r, dict) and r.get("kind"):
+                    k_val = str(r["kind"]).strip().lower()
+                    if k_val not in VALID_RESOURCE_KINDS:
+                        raise ValidationError(f"Invalid resource kind '{r['kind']}'.")
+            if t.get("note_file"):
+                self.resolve_note_path(str(t["note_file"]))  # type: ignore[attr-defined]
+
+        for lg in raw_logs:
+            if lg.get("learned_date"):
+                validate_date(str(lg["learned_date"]))
+            self._parse_duration(lg.get("duration_minutes"))  # type: ignore[attr-defined]
+
+        ts = audit_now_iso()
+        counts = {
+            "subjects_added": 0,
+            "topics_added": 0,
+            "concepts_added": 0,
+            "resources_added": 0,
+            "relations_added": 0,
+            "logs_added": 0,
+            "skipped_existing": 0,
+        }
+
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            if replace:
+                conn.executescript(
+                    """
+                    DELETE FROM topic_relations;
+                    DELETE FROM resources;
+                    DELETE FROM concepts;
+                    DELETE FROM daily_logs;
+                    DELETE FROM topics;
+                    DELETE FROM subjects;
+                    """
+                )
+
+            subj_map: dict[str, int] = {
+                str(r["name"]).lower(): int(r["id"])
+                for r in conn.execute("SELECT id, name FROM subjects").fetchall()
+            }
+            topic_map: dict[tuple[int, str], int] = {
+                (int(r["subject_id"]), str(r["name"]).lower()): int(r["id"])
+                for r in conn.execute("SELECT id, subject_id, name FROM topics").fetchall()
+            }
+
+            def ensure_subject(raw_name: str, desc: str = "", color: str = "") -> int:
+                clean = self._require_non_empty(raw_name, "Subject name")  # type: ignore[attr-defined]
+                key = clean.lower()
+                if key in subj_map:
+                    return subj_map[key]
+                sid, _ = self._get_or_create_subject_in_conn(  # type: ignore[attr-defined]
+                    conn, clean, description=desc, color=color, ts=ts
+                )
+                subj_map[key] = sid
+                counts["subjects_added"] += 1
+                return sid
+
+            def ensure_topic(
+                sid: int,
+                raw_name: str,
+                *,
+                summary: str = "",
+                notes: str = "",
+                tags: str = "",
+                note_file: str = "",
+            ) -> tuple[int, bool]:
+                clean = self._require_non_empty(raw_name, "Topic name")  # type: ignore[attr-defined]
+                key = (sid, clean.lower())
+                if key in topic_map:
+                    return topic_map[key], False
+                safe_rel = ""
+                mtime_ns = 0
+                size = -1
+                if note_file.strip():
+                    target = self.resolve_note_path(note_file.strip())  # type: ignore[attr-defined]
+                    safe_rel = target.relative_to(self.notes_dir.resolve()).as_posix()  # type: ignore[attr-defined]
+                    exists_owner = conn.execute(
+                        "SELECT id FROM topics WHERE note_file = ? COLLATE NOCASE "
+                        "UNION ALL SELECT id FROM concepts WHERE note_file = ? COLLATE NOCASE",
+                        (safe_rel, safe_rel),
+                    ).fetchone()
+                    if exists_owner is None and not target.exists() and notes:
+                        _, mtime_ns, size = self._write_note_file(safe_rel, notes)  # type: ignore[attr-defined]
+                    elif exists_owner is not None:
+                        safe_rel = ""
+                cur = conn.execute(
+                    """
+                    INSERT INTO topics (
+                        subject_id, name, summary, notes, note_file,
+                        note_mtime_ns, note_size, tags, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        sid,
+                        clean,
+                        summary.strip(),
+                        notes,
+                        safe_rel,
+                        mtime_ns,
+                        size,
+                        normalize_tags(tags),
+                        ts,
+                        ts,
+                    ),
+                )
+                tid = int(cur.lastrowid)
+                topic_map[key] = tid
+                counts["topics_added"] += 1
+                return tid, True
+
+            for s in subjects_in:
+                if not isinstance(s, dict) or not str(s.get("name") or "").strip():
+                    continue
+                if str(s["name"]).strip().lower() in subj_map:
+                    counts["skipped_existing"] += 1
+                ensure_subject(
+                    str(s["name"]),
+                    str(s.get("description") or ""),
+                    str(s.get("color") or ""),
+                )
+
+            pending_relations: list[tuple[int, str, str, str]] = []
+            for t in topics_in:
+                t_name = str(t.get("name") or "").strip()
+                s_name = str(t.get("subject_name") or "General").strip() or "General"
+                if not t_name:
+                    continue
+                sid = ensure_subject(
+                    s_name,
+                    color=str(t.get("subject_color") or ""),
+                )
+                tid, created_topic = ensure_topic(
+                    sid,
+                    t_name,
+                    summary=str(t.get("summary") or ""),
+                    notes=str(t.get("notes") or ""),
+                    tags=str(t.get("tags") or ""),
+                    note_file=str(t.get("note_file") or ""),
+                )
+                if not created_topic:
+                    counts["skipped_existing"] += 1
+
+                existing_concepts = {
+                    str(r["title"]).lower()
+                    for r in conn.execute("SELECT title FROM concepts WHERE topic_id = ?", (tid,)).fetchall()
+                }
+                for c in t.get("concepts") or []:
+                    if not isinstance(c, dict):
+                        continue
+                    c_title = str(c.get("title") or "").strip()
+                    if not c_title:
+                        continue
+                    if c_title.lower() in existing_concepts:
+                        counts["skipped_existing"] += 1
+                        continue
+                    c_rel = ""
+                    c_mtime = 0
+                    c_size = -1
+                    c_md = str(c.get("study_markdown") or "")
+                    if c.get("note_file"):
+                        target = self.resolve_note_path(str(c["note_file"]))  # type: ignore[attr-defined]
+                        rel_cand = target.relative_to(self.notes_dir.resolve()).as_posix()  # type: ignore[attr-defined]
+                        exists_owner = conn.execute(
+                            "SELECT id FROM topics WHERE note_file = ? COLLATE NOCASE "
+                            "UNION ALL SELECT id FROM concepts WHERE note_file = ? COLLATE NOCASE",
+                            (rel_cand, rel_cand),
+                        ).fetchone()
+                        if exists_owner is None:
+                            c_rel = rel_cand
+                            if not target.exists() and c_md:
+                                _, c_mtime, c_size = self._write_note_file(c_rel, c_md)  # type: ignore[attr-defined]
+                    mastery = str(c.get("mastery") or "learning").strip().lower()
+                    l_date = validate_date(str(c["learned_date"])) if c.get("learned_date") else ""
+                    conn.execute(
+                        """
+                        INSERT INTO concepts (
+                            topic_id, daily_log_id, title, explanation, example,
+                            study_markdown, note_file, note_mtime_ns, note_size,
+                            mastery, learned_date, created_at, updated_at
+                        )
+                        VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            tid,
+                            c_title,
+                            str(c.get("explanation") or "").strip(),
+                            str(c.get("example") or "").strip(),
+                            c_md,
+                            c_rel,
+                            c_mtime,
+                            c_size,
+                            mastery,
+                            l_date,
+                            ts,
+                            ts,
+                        ),
+                    )
+                    existing_concepts.add(c_title.lower())
+                    counts["concepts_added"] += 1
+
+                existing_res = {
+                    (str(r["title"]).lower(), str(r["url"]))
+                    for r in conn.execute("SELECT title, url FROM resources WHERE topic_id = ?", (tid,)).fetchall()
+                }
+                for res in t.get("resources") or []:
+                    if not isinstance(res, dict):
+                        continue
+                    r_title = str(res.get("title") or "").strip()
+                    if not r_title:
+                        continue
+                    r_url = str(res.get("url") or "").strip()
+                    if (r_title.lower(), r_url) in existing_res:
+                        counts["skipped_existing"] += 1
+                        continue
+                    r_kind = str(res.get("kind") or "note").strip().lower()
+                    conn.execute(
+                        """
+                        INSERT INTO resources (topic_id, title, url, kind, notes, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        (tid, r_title, r_url, r_kind, str(res.get("notes") or "").strip(), ts),
+                    )
+                    existing_res.add((r_title.lower(), r_url))
+                    counts["resources_added"] += 1
+
+                for rt in t.get("related_topics") or []:
+                    if not isinstance(rt, dict) or not str(rt.get("name") or "").strip():
+                        continue
+                    pending_relations.append(
+                        (
+                            tid,
+                            str(rt.get("subject_name") or s_name),
+                            str(rt["name"]),
+                            str(rt.get("relation_note") or "").strip(),
+                        )
+                    )
+
+            for src_tid, rel_subj_name, rel_topic_name, rel_note in pending_relations:
+                rel_sid = subj_map.get(rel_subj_name.strip().lower())
+                if rel_sid is None:
+                    continue
+                dst_tid = topic_map.get((rel_sid, rel_topic_name.strip().lower()))
+                if dst_tid is None or dst_tid == src_tid:
+                    continue
+                a_id, b_id = (src_tid, dst_tid) if src_tid < dst_tid else (dst_tid, src_tid)
+                cur = conn.execute(
+                    """
+                    INSERT OR IGNORE INTO topic_relations (topic_id, related_topic_id, relation_note, created_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (a_id, b_id, rel_note, ts),
+                )
+                if cur.rowcount > 0:
+                    counts["relations_added"] += 1
+
+            for lg in raw_logs:
+                l_title = str(lg.get("title") or "").strip()
+                l_date_raw = str(lg.get("learned_date") or "").strip()
+                if not l_title or not l_date_raw:
+                    continue
+                l_date = validate_date(l_date_raw)
+                s_name = str(lg.get("subject_name") or "General").strip() or "General"
+                t_name = str(lg.get("topic_name") or "").strip()
+                if not t_name:
+                    continue
+                sid = ensure_subject(s_name, color=str(lg.get("subject_color") or ""))
+                tid, _ = ensure_topic(sid, t_name)
+                dup = conn.execute(
+                    """
+                    SELECT id FROM daily_logs
+                    WHERE learned_date = ? AND topic_id = ? AND title = ? COLLATE NOCASE
+                    """,
+                    (l_date, tid, l_title),
+                ).fetchone()
+                if dup is not None:
+                    counts["skipped_existing"] += 1
+                    continue
+                dur = self._parse_duration(lg.get("duration_minutes"))  # type: ignore[attr-defined]
+                conn.execute(
+                    """
+                    INSERT INTO daily_logs (
+                        learned_date, topic_id, title, notes, concepts_summary,
+                        duration_minutes, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        l_date,
+                        tid,
+                        l_title,
+                        str(lg.get("notes") or "").strip(),
+                        str(lg.get("concepts_summary") or "").strip(),
+                        dur,
+                        ts,
+                        ts,
+                    ),
+                )
+                counts["logs_added"] += 1
+
+        return counts
+
+    def import_markdown_folder(
+        self,
+        *,
+        subfolder: str = "",
+        default_subject: str = "Imported Notes",
+    ) -> dict[str, Any]:
+        """Scan notes/ (or a safe subfolder within it) and ingest untracked .md files."""
+        notes_root = self.notes_dir.resolve()  # type: ignore[attr-defined]
+        clean_sub = (subfolder or "").strip().replace("\\", "/").strip("/")
+        if clean_sub:
+            for seg in clean_sub.split("/"):
+                if seg in (".", "..") or ":" in seg:
+                    raise ValidationError("Invalid subfolder path.")
+            scan_root = (notes_root / clean_sub).resolve()
+            try:
+                scan_root.relative_to(notes_root)
+            except ValueError as exc:
+                raise ValidationError("Subfolder must remain inside notes directory.") from exc
+        else:
+            scan_root = notes_root
+
+        synced_existing = self.sync_notes_from_disk()  # type: ignore[attr-defined]
+        if not scan_root.exists():
+            return {
+                "files_scanned": 0,
+                "subjects_created": 0,
+                "topics_imported": 0,
+                "concepts_imported": 0,
+                "synced_existing": synced_existing,
+                "skipped_existing": 0,
+            }
+
+        files_scanned = 0
+        subjects_created = 0
+        topics_imported = 0
+        concepts_imported = 0
+        skipped_existing = 0
+        ts = audit_now_iso()
+
+        md_files = sorted(
+            p
+            for p in scan_root.rglob("*")
+            if p.is_file() and p.suffix.lower() in (".md", ".markdown")
+        )
+
+        with self._connect() as conn:  # type: ignore[attr-defined]
+            registered_files = {
+                str(r["note_file"]).lower()
+                for r in conn.execute(
+                    "SELECT note_file FROM topics WHERE note_file != '' "
+                    "UNION ALL SELECT note_file FROM concepts WHERE note_file != ''"
+                ).fetchall()
+            }
+            subj_map: dict[str, int] = {
+                str(r["name"]).lower(): int(r["id"])
+                for r in conn.execute("SELECT id, name FROM subjects").fetchall()
+            }
+            topic_map: dict[tuple[int, str], int] = {
+                (int(r["subject_id"]), str(r["name"]).lower()): int(r["id"])
+                for r in conn.execute("SELECT id, subject_id, name FROM topics").fetchall()
+            }
+
+            def upsert_subj(name: str) -> int:
+                nonlocal subjects_created
+                clean = self._require_non_empty(name, "Subject name")  # type: ignore[attr-defined]
+                key = clean.lower()
+                if key in subj_map:
+                    return subj_map[key]
+                sid, _ = self._get_or_create_subject_in_conn(conn, clean, ts=ts)  # type: ignore[attr-defined]
+                subj_map[key] = sid
+                subjects_created += 1
+                return sid
+
+            for path in md_files:
+                rel_posix = path.resolve().relative_to(notes_root).as_posix()
+                if rel_posix.lower().startswith("assets/"):
+                    continue
+                files_scanned += 1
+                if rel_posix.lower() in registered_files:
+                    skipped_existing += 1
+                    continue
+
+                content = path.read_text(encoding="utf-8", errors="replace")
+                st = path.stat()
+                parts = rel_posix.split("/")
+                h1_or_stem = self._extract_h1_title(content, path.stem)
+
+                if len(parts) >= 3:
+                    sid = upsert_subj(parts[0])
+                    t_name = parts[1].strip() or parts[0]
+                    t_key = (sid, t_name.lower())
+                    if t_key not in topic_map:
+                        cur_t = conn.execute(
+                            """
+                            INSERT INTO topics (subject_id, name, created_at, updated_at)
+                            VALUES (?, ?, ?, ?)
+                            """,
+                            (sid, t_name, ts, ts),
+                        )
+                        topic_map[t_key] = int(cur_t.lastrowid)
+                        topics_imported += 1
+                    tid = topic_map[t_key]
+
+                    dup_c = conn.execute(
+                        "SELECT id FROM concepts WHERE topic_id = ? AND title = ? COLLATE NOCASE",
+                        (tid, h1_or_stem),
+                    ).fetchone()
+                    if dup_c is not None:
+                        skipped_existing += 1
+                        continue
+                    conn.execute(
+                        """
+                        INSERT INTO concepts (
+                            topic_id, daily_log_id, title, study_markdown, note_file,
+                            note_mtime_ns, note_size, mastery, created_at, updated_at
+                        )
+                        VALUES (?, NULL, ?, ?, ?, ?, ?, 'learning', ?, ?)
+                        """,
+                        (tid, h1_or_stem, content, rel_posix, st.st_mtime_ns, st.st_size, ts, ts),
+                    )
+                    concepts_imported += 1
+                else:
+                    subj_name = parts[0] if len(parts) == 2 else default_subject
+                    sid = upsert_subj(subj_name)
+                    t_key = (sid, h1_or_stem.lower())
+                    if t_key in topic_map:
+                        skipped_existing += 1
+                        continue
+                    cur_t = conn.execute(
+                        """
+                        INSERT INTO topics (
+                            subject_id, name, notes, note_file,
+                            note_mtime_ns, note_size, created_at, updated_at
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (sid, h1_or_stem, content, rel_posix, st.st_mtime_ns, st.st_size, ts, ts),
+                    )
+                    topic_map[t_key] = int(cur_t.lastrowid)
+                    topics_imported += 1
+
+                registered_files.add(rel_posix.lower())
+
+        return {
+            "files_scanned": files_scanned,
+            "subjects_created": subjects_created,
+            "topics_imported": topics_imported,
+            "concepts_imported": concepts_imported,
+            "synced_existing": synced_existing,
+            "skipped_existing": skipped_existing,
+        }
