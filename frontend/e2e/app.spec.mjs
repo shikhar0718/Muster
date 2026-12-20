@@ -124,7 +124,23 @@ test.describe("Muster real-browser E2E flows", () => {
     await expect(page).toHaveURL(/\/study\/concept\/\d+\?mode=edit$/);
 
     const editor = page.getByPlaceholder(/Write your detailed study notes/i);
-    await editor.fill("# Spectral Theorem\n\nFor matrix $A$, $A = Q \\Lambda Q^T$.");
+    await editor.fill(
+      [
+        "# Spectral Theorem",
+        "",
+        "For matrix $A$, $A = Q \\Lambda Q^T$.",
+        "",
+        "Accidental table divider line",
+        "-----------------------------",
+        "",
+        ...Array.from({ length: 28 }, (_, i) => `Paragraph ${i + 1}: explanation block.\n`),
+        "## Target Redirect Section",
+        "",
+        "Reached via Contents sidebar.",
+        "",
+        ...Array.from({ length: 20 }, (_, i) => `Trailing ${i + 1}: follow-up detail.\n`),
+      ].join("\n")
+    );
     await expect(page.getByText("Unsaved changes").first()).toBeVisible();
     await expect(page.locator(".katex").first()).toBeVisible();
 
@@ -134,5 +150,18 @@ test.describe("Muster real-browser E2E flows", () => {
 
     await unsavedDialog.getByRole("button", { name: /Save & Continue/i }).click();
     await expect(page).toHaveURL(/\/topics\/\d+$/);
+
+    // Re-open Study Read Mode and verify clicking a TOC section past a Setext divider scrolls smoothly
+    await page.getByRole("button", { name: /Open & Study \.md/i }).first().click();
+    await expect(page).toHaveURL(/\/study\/concept\/\d+$/);
+    await page.locator("aside").getByRole("button", { name: "Target Redirect Section" }).click();
+    const targetHeading = page.locator("article h2", { hasText: "Target Redirect Section" });
+    await expect
+      .poll(async () => targetHeading.evaluate((el) => el.getBoundingClientRect().top), {
+        timeout: 5000,
+      })
+      .toBeLessThan(160);
+    const headingTop = await targetHeading.evaluate((el) => el.getBoundingClientRect().top);
+    expect(headingTop).toBeGreaterThanOrEqual(55);
   });
 });

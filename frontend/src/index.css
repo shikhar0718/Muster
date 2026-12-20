@@ -62,6 +62,13 @@
   @apply rounded-xl border border-sage-800 bg-[#18221e] text-[#eaf2ee] dark:border-obsidian-700 dark:bg-[#0b0d0c];
 }
 
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  scroll-margin-top: 5.5rem;
+}
+
 .prose code::before,
 .prose code::after {
   content: none;

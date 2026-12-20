@@ -128,6 +128,50 @@ export function extractMarkdownHeadings(raw?: string | null): MarkdownHeading[] 
   return headings;
 }
 
+interface HastNode {
+  type?: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
+function hastPlainText(node: HastNode): string {
+  if (node.type === "text") return String(node.value || "");
+  if (Array.isArray(node.children)) {
+    return node.children.map(hastPlainText).join("");
+  }
+  return "";
+}
+
+/** Unified rehype plugin stamping deterministic sec-<n>-<slug> IDs on h1-h3 before KaTeX runs. */
+function rehypeHeadingIds() {
+  return (tree: HastNode) => {
+    let idx = 0;
+    const visit = (node: HastNode) => {
+      if (
+        node.type === "element" &&
+        (node.tagName === "h1" || node.tagName === "h2" || node.tagName === "h3")
+      ) {
+        if (node.properties?.id !== "footnote-label") {
+          const plain = hastPlainText(node).replace(/\s+/g, " ").trim();
+          if (plain) {
+            idx += 1;
+            node.properties = {
+              ...(node.properties || {}),
+              id: headingSlug(plain, idx),
+            };
+          }
+        }
+      }
+      if (Array.isArray(node.children)) {
+        for (const child of node.children) visit(child);
+      }
+    };
+    visit(tree);
+  };
+}
+
 function CodeBlock({ children }: { children?: ReactNode }) {
   const [copied, setCopied] = useState(false);
 
@@ -187,8 +231,6 @@ export default function MarkdownRenderer({
   const [showFullRaw, setShowFullRaw] = useState(false);
 
   const safety = useMemo(() => inspectMarkdownRenderSafety(text), [text]);
-  const headingCounter = useMemo(() => ({ count: 0 }), [text]);
-  headingCounter.count = 0;
 
   useEffect(() => {
     setShowFullRaw(false);
@@ -245,11 +287,6 @@ export default function MarkdownRenderer({
     );
   }
 
-  const nextHeadingId = (children?: ReactNode) => {
-    headingCounter.count += 1;
-    return headingSlug(extractNodeText(children), headingCounter.count);
-  };
-
   return (
     <div
       className={`prose prose-stone dark:prose-invert max-w-none ${
@@ -259,13 +296,11 @@ export default function MarkdownRenderer({
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[
+          rehypeHeadingIds,
           [rehypeKatex, { throwOnError: false, strict: false, maxSize: 200, maxExpand: 200 }],
           [rehypeHighlight, { plainText: ["mermaid"] }],
         ]}
         components={{
-          h1: ({ children }) => <h1 id={nextHeadingId(children)}>{children}</h1>,
-          h2: ({ children }) => <h2 id={nextHeadingId(children)}>{children}</h2>,
-          h3: ({ children }) => <h3 id={nextHeadingId(children)}>{children}</h3>,
           pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
           img: ({ src, alt }) => {
             const clean = safeUrl(src);

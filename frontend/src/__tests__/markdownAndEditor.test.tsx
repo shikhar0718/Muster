@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import MarkdownRenderer, {
   extractMarkdownHeadings,
@@ -8,6 +8,7 @@ import MarkdownRenderer, {
   MAX_SAFE_LINE_CHARS,
   stripInlineMarkdown,
 } from "../components/common/MarkdownRenderer";
+import StudyReader from "../views/study/StudyReader";
 import StudyView from "../views/StudyView";
 
 describe("Markdown rendering, TOC extraction, and unsaved editor guard", () => {
@@ -135,5 +136,62 @@ describe("Markdown rendering, TOC extraction, and unsaved editor guard", () => {
       unsafe: true,
       reason: "length",
     });
+  });
+
+  it("keeps StudyReader Contents buttons synced with DOM heading IDs even when Setext --- headings exist", async () => {
+    const user = userEvent.setup();
+    const md = [
+      "# Chapter 5 -- The Response",
+      "",
+      "## 2. `res.status(code)`",
+      "",
+      "res.status(code) sets status only.",
+      "---------------------------------",
+      "",
+      "## 5. Redirects -- `res.redirect()`",
+      "",
+      "Redirect details.",
+    ].join("\n");
+
+    const scrollSpy = vi.fn();
+    const origScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    try {
+      const { container } = render(
+        <StudyReader
+          doc={{
+            id: 3,
+            topic_id: 3,
+            subject_id: 1,
+            subject_name: "Backend",
+            subject_color: "#2f6b5d",
+            topic_name: "Express",
+            title: "Chapter 5",
+            note_file: "",
+            abs_path: "",
+            content: md,
+          }}
+          headings={extractMarkdownHeadings(md)}
+          onStartFromTemplate={vi.fn()}
+          onTriggerUpload={vi.fn()}
+          onSwitchToEdit={vi.fn()}
+        />
+      );
+
+      const tocAside = container.querySelector("aside");
+      expect(tocAside).not.toBeNull();
+      const targetBtn = within(tocAside as HTMLElement).getByRole("button", {
+        name: "5. Redirects -- res.redirect()",
+      });
+
+      await user.click(targetBtn);
+
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+      expect((scrollSpy.mock.instances[0] as HTMLElement).textContent).toContain("5. Redirects");
+      expect(targetBtn).toHaveAttribute("aria-current", "location");
+    } finally {
+      Element.prototype.scrollIntoView = origScroll;
+    }
   });
 });
