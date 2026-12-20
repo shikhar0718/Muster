@@ -13,4 +13,44 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              priority: 30,
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+            },
+            {
+              name: "vendor-mui",
+              priority: 25,
+              test: /node_modules[\\/](@mui|@emotion|dayjs)[\\/]/,
+            },
+            {
+              name: "vendor-katex",
+              priority: 22,
+              test: /node_modules[\\/]katex[\\/]/,
+            },
+            {
+              name: "vendor-highlight",
+              priority: 21,
+              test: /node_modules[\\/](highlight\.js|lowlight)[\\/]/,
+            },
+            {
+              name: "vendor-markdown",
+              priority: 20,
+              test: /node_modules[\\/](react-markdown|remark-|rehype-|unified|mdast|hast|micromark|vfile|unist)/,
+            },
+            {
+              name: "vendor-icons",
+              priority: 15,
+              test: /node_modules[\\/]lucide-react[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

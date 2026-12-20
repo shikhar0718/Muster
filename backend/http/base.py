@@ -216,19 +216,34 @@ class KBHandlerBase(BaseHTTPRequestHandler):
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "File not found"})
                 return
         content_type, _ = mimetypes.guess_type(str(target))
-        if target.suffix == ".js":
+        suffix = target.suffix.lower()
+        if suffix == ".js":
             content_type = "application/javascript; charset=utf-8"
-        elif target.suffix == ".css":
+        elif suffix == ".css":
             content_type = "text/css; charset=utf-8"
-        elif target.suffix == ".html":
+        elif suffix == ".html":
             content_type = "text/html; charset=utf-8"
-        elif target.suffix == ".svg":
+        elif suffix == ".svg":
             content_type = "image/svg+xml"
+        elif suffix == ".woff2":
+            content_type = "font/woff2"
+        elif suffix == ".woff":
+            content_type = "font/woff"
+        elif suffix == ".ttf":
+            content_type = "font/ttf"
+        is_immutable_asset = (
+            clean_rel.startswith(("assets/", "assets\\")) and suffix != ".html"
+        )
+        cache_control = (
+            "public, max-age=31536000, immutable"
+            if is_immutable_asset
+            else "no-store"
+        )
         data = target.read_bytes()
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type or "application/octet-stream")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_control)
         self.end_headers()
         self.wfile.write(data)
 

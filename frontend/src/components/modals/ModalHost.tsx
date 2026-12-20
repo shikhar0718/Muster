@@ -1,12 +1,14 @@
+import { Suspense, lazy } from "react";
 import { PALETTE } from "../../lib/api";
 import type { ModalState, NavigateFn, ShowToastFn, Subject, ThemeMode, Topic, ViewName } from "../../types";
 import ConceptModal from "./ConceptModal";
-import EditDailyModal from "./EditDailyModal";
 import LinkTopicModal from "./LinkTopicModal";
-import LogDailyModal from "./LogDailyModal";
 import ResourceModal from "./ResourceModal";
 import SubjectModal from "./SubjectModal";
 import TopicModal from "./TopicModal";
+
+const EditDailyModal = lazy(() => import("./EditDailyModal"));
+const LogDailyModal = lazy(() => import("./LogDailyModal"));
 
 export interface ModalHostProps {
   modal: ModalState;
@@ -124,36 +126,40 @@ export default function ModalHost({
       );
     case "log":
       return (
-        <LogDailyModal
-          subjects={subjects}
-          allTopics={allTopics}
-          serverToday={serverToday}
-          theme={theme}
-          defaults={modal.defaults}
-          onClose={onClose}
-          onSaved={(created) => {
-            onClose();
-            onRefresh();
-            if (view === "daily") onSelectDate(created.learned_date);
-          }}
-          showToast={showToast}
-        />
+        <Suspense fallback={null}>
+          <LogDailyModal
+            subjects={subjects}
+            allTopics={allTopics}
+            serverToday={serverToday}
+            theme={theme}
+            defaults={modal.defaults}
+            onClose={onClose}
+            onSaved={(created) => {
+              onClose();
+              onRefresh();
+              if (view === "daily") onSelectDate(created.learned_date);
+            }}
+            showToast={showToast}
+          />
+        </Suspense>
       );
     case "editLog":
       return (
-        <EditDailyModal
-          log={modal.log}
-          allTopics={allTopics}
-          serverToday={serverToday}
-          theme={theme}
-          onClose={onClose}
-          onSaved={(updated) => {
-            onClose();
-            onRefresh();
-            onSelectDate(updated.learned_date);
-          }}
-          showToast={showToast}
-        />
+        <Suspense fallback={null}>
+          <EditDailyModal
+            log={modal.log}
+            allTopics={allTopics}
+            serverToday={serverToday}
+            theme={theme}
+            onClose={onClose}
+            onSaved={(updated) => {
+              onClose();
+              onRefresh();
+              onSelectDate(updated.learned_date);
+            }}
+            showToast={showToast}
+          />
+        </Suspense>
       );
   }
 }

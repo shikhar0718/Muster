@@ -53,17 +53,22 @@ class HTTPAndCLITests(BaseKBTestCase):
             return err.code, json.loads(raw)
 
     def test_end_to_end_http_workflow_and_static_assets(self) -> None:
-        status, html = self._request("GET", "/")
-        self.assertEqual(status, 200)
-        self.assertIn("My Knowledge Base", html)
+        req_root = urllib.request.Request(f"{self.base_url}/", method="GET")
+        with urllib.request.urlopen(req_root, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            html = resp.read().decode("utf-8")
+            self.assertIn("My Knowledge Base", html)
+            self.assertEqual(resp.headers.get("Cache-Control"), "no-store")
 
         asset_match = re.search(r'(?:href|src)="([^"]+\.(?:css|js))"', html)
         self.assertIsNotNone(asset_match, "Expected CSS/JS asset reference in index.html")
         asset_path = asset_match.group(1)
         if not asset_path.startswith("/"):
             asset_path = f"/{asset_path}"
-        status, _ = self._request("GET", asset_path)
-        self.assertEqual(status, 200)
+        req_asset = urllib.request.Request(f"{self.base_url}{asset_path}", method="GET")
+        with urllib.request.urlopen(req_asset, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("Cache-Control"), "public, max-age=31536000, immutable")
 
         if sys.platform.startswith("win"):
             with self.assertRaises(OSError):
@@ -73,9 +78,11 @@ class HTTPAndCLITests(BaseKBTestCase):
         self.assertIn(status, (403, 404))
 
         for spa_route in ("/daily/2026-12-19", "/subjects/1", "/topics/1", "/study/concept/1", "/search"):
-            spa_status, spa_html = self._request("GET", spa_route)
-            self.assertEqual(spa_status, 200)
-            self.assertIn("My Knowledge Base", spa_html)
+            req_spa = urllib.request.Request(f"{self.base_url}{spa_route}", method="GET")
+            with urllib.request.urlopen(req_spa, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Cache-Control"), "no-store")
+                self.assertIn("My Knowledge Base", resp.read().decode("utf-8"))
 
         missing_asset_status, _ = self._request("GET", "/assets/nonexistent-bundle.js")
         self.assertEqual(missing_asset_status, 404)

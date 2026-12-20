@@ -1,7 +1,9 @@
+import { Suspense, lazy } from "react";
 import { ArrowRight, BookOpen, Clock, FileText, Pencil, Trash2 } from "lucide-react";
 import type { Concept, DailyLog, MasteryLevel, Topic } from "../../types";
 import { HighlightMatch } from "./CommandSearchModal";
-import MarkdownRenderer from "./MarkdownRenderer";
+
+const MarkdownRenderer = lazy(() => import("./MarkdownRenderer"));
 
 export const MASTERY_STYLES: Record<MasteryLevel, string> = {
   learning:
@@ -213,7 +215,11 @@ export function DailyLogCard({
 
       <h3 className="mb-2 text-base font-bold text-stone-900 dark:text-[#f3f1ec]">{log.title}</h3>
 
-      {log.notes && <MarkdownRenderer content={log.notes} />}
+      {log.notes && (
+        <Suspense fallback={<div className="h-10 animate-pulse rounded-lg bg-sand-100 dark:bg-obsidian-800" />}>
+          <MarkdownRenderer content={log.notes} />
+        </Suspense>
+      )}
 
       {log.concepts_summary && (
         <p className="mt-2.5 text-xs text-stone-500 dark:text-stone-400">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { WifiOff } from "lucide-react";
 import { api, apiUrl, errorMessage } from "./lib/api";
 import {
@@ -15,13 +15,14 @@ import CommandSearchModal from "./components/common/CommandSearchModal";
 import ConfirmModal from "./components/common/ConfirmModal";
 import ModalHost from "./components/modals/ModalHost";
 import UnsavedChangesModal from "./components/modals/UnsavedChangesModal";
-import DailyJournalView from "./views/DailyJournalView";
 import DashboardView from "./views/DashboardView";
-import SearchView from "./views/SearchView";
-import StudyView from "./views/StudyView";
-import SubjectDetailView from "./views/SubjectDetailView";
-import SubjectsView from "./views/SubjectsView";
-import TopicDetailView from "./views/TopicDetailView";
+
+const DailyJournalView = lazy(() => import("./views/DailyJournalView"));
+const SearchView = lazy(() => import("./views/SearchView"));
+const StudyView = lazy(() => import("./views/StudyView"));
+const SubjectDetailView = lazy(() => import("./views/SubjectDetailView"));
+const SubjectsView = lazy(() => import("./views/SubjectsView"));
+const TopicDetailView = lazy(() => import("./views/TopicDetailView"));
 import type {
   ModalState,
   LogModalDefaults,
@@ -585,75 +586,79 @@ export default function App() {
               onOpenSubjectModal={() => setModal({ type: "subject", existing: null })}
               onSeedSample={handleSeedSample}
             />
-          ) : view === "daily" ? (
-            <DailyJournalView
-              selectedDate={selectedDate || serverToday}
-              serverToday={serverToday}
-              theme={theme}
-              refreshKey={refreshKey}
-              onSelectDate={(d) => navigate("daily", { date: d })}
-              onNavigate={navigate}
-              onOpenLogModal={openLogModal}
-              onEditLog={(log) => setModal({ type: "editLog", log })}
-              onDeleteLog={handleDeleteLog}
-              showToast={showToast}
-            />
-          ) : view === "subjects" ? (
-            <SubjectsView
-              subjects={subjects}
-              allTopics={allTopics}
-              needsReviewOnly={needsReview}
-              onToggleNeedsReview={(val) => navigate("subjects", { needsReview: val })}
-              onOpenSubject={(sid) => navigate("subject", { subjectId: sid })}
-              onCreateSubject={() => setModal({ type: "subject", existing: null })}
-              onCreateTopic={() => setModal({ type: "topic", existing: null })}
-            />
-          ) : view === "subject" ? (
-            <SubjectDetailView
-              subjectId={selectedSubjectId}
-              refreshKey={refreshKey}
-              onNavigate={navigate}
-              onEditSubject={(subj) => setModal({ type: "subject", existing: subj })}
-              onDeleteSubject={handleDeleteSubject}
-              onCreateTopic={(opts) => setModal({ type: "topic", existing: null, defaultSubjectId: opts?.subjectId })}
-            />
-          ) : view === "topic" ? (
-            <TopicDetailView
-              topicId={selectedTopicId}
-              serverToday={serverToday}
-              refreshKey={refreshKey}
-              onNavigate={navigate}
-              onEditTopic={(topic) => setModal({ type: "topic", existing: topic })}
-              onDeleteTopic={handleDeleteTopic}
-              onOpenLogModal={openLogModal}
-              onOpenConceptModal={(tid, existing) => setModal({ type: "concept", topicId: tid, existing })}
-              onOpenResourceModal={(tid) => setModal({ type: "resource", topicId: tid })}
-              onOpenLinkTopicModal={(topic) => setModal({ type: "linkTopic", topic })}
-              onRefresh={bumpRefresh}
-              showToast={showToast}
-              onUnsavedChange={handleUnsavedChange}
-              onGuardAction={guardAction}
-            />
-          ) : view === "study" ? (
-            <StudyView
-              studyKind={studyKind}
-              studyId={studyId}
-              studyMode={studyMode}
-              onChangeMode={(mode) => navigate("study", { studyMode: mode })}
-              onNavigate={navigate}
-              onRefresh={bumpRefresh}
-              showToast={showToast}
-              onDocTitleChange={setStudyTitle}
-              onUnsavedChange={handleUnsavedChange}
-              onGuardAction={guardAction}
-            />
           ) : (
-            <SearchView
-              subjects={subjects}
-              initialQuery={searchQuery}
-              initialNeedsReview={needsReview}
-              onNavigate={navigate}
-            />
+            <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-obsidian-800" />}>
+              {view === "daily" ? (
+                <DailyJournalView
+                  selectedDate={selectedDate || serverToday}
+                  serverToday={serverToday}
+                  theme={theme}
+                  refreshKey={refreshKey}
+                  onSelectDate={(d) => navigate("daily", { date: d })}
+                  onNavigate={navigate}
+                  onOpenLogModal={openLogModal}
+                  onEditLog={(log) => setModal({ type: "editLog", log })}
+                  onDeleteLog={handleDeleteLog}
+                  showToast={showToast}
+                />
+              ) : view === "subjects" ? (
+                <SubjectsView
+                  subjects={subjects}
+                  allTopics={allTopics}
+                  needsReviewOnly={needsReview}
+                  onToggleNeedsReview={(val) => navigate("subjects", { needsReview: val })}
+                  onOpenSubject={(sid) => navigate("subject", { subjectId: sid })}
+                  onCreateSubject={() => setModal({ type: "subject", existing: null })}
+                  onCreateTopic={() => setModal({ type: "topic", existing: null })}
+                />
+              ) : view === "subject" ? (
+                <SubjectDetailView
+                  subjectId={selectedSubjectId}
+                  refreshKey={refreshKey}
+                  onNavigate={navigate}
+                  onEditSubject={(subj) => setModal({ type: "subject", existing: subj })}
+                  onDeleteSubject={handleDeleteSubject}
+                  onCreateTopic={(opts) => setModal({ type: "topic", existing: null, defaultSubjectId: opts?.subjectId })}
+                />
+              ) : view === "topic" ? (
+                <TopicDetailView
+                  topicId={selectedTopicId}
+                  serverToday={serverToday}
+                  refreshKey={refreshKey}
+                  onNavigate={navigate}
+                  onEditTopic={(topic) => setModal({ type: "topic", existing: topic })}
+                  onDeleteTopic={handleDeleteTopic}
+                  onOpenLogModal={openLogModal}
+                  onOpenConceptModal={(tid, existing) => setModal({ type: "concept", topicId: tid, existing })}
+                  onOpenResourceModal={(tid) => setModal({ type: "resource", topicId: tid })}
+                  onOpenLinkTopicModal={(topic) => setModal({ type: "linkTopic", topic })}
+                  onRefresh={bumpRefresh}
+                  showToast={showToast}
+                  onUnsavedChange={handleUnsavedChange}
+                  onGuardAction={guardAction}
+                />
+              ) : view === "study" ? (
+                <StudyView
+                  studyKind={studyKind}
+                  studyId={studyId}
+                  studyMode={studyMode}
+                  onChangeMode={(mode) => navigate("study", { studyMode: mode })}
+                  onNavigate={navigate}
+                  onRefresh={bumpRefresh}
+                  showToast={showToast}
+                  onDocTitleChange={setStudyTitle}
+                  onUnsavedChange={handleUnsavedChange}
+                  onGuardAction={guardAction}
+                />
+              ) : (
+                <SearchView
+                  subjects={subjects}
+                  initialQuery={searchQuery}
+                  initialNeedsReview={needsReview}
+                  onNavigate={navigate}
+                />
+              )}
+            </Suspense>
           )}
         </main>
       </div>
