@@ -7,10 +7,12 @@ import TopicLinksSection from "./topic/TopicLinksSection";
 import TopicNotesSection from "./topic/TopicNotesSection";
 import type {
   Concept,
+  GuardActionFn,
   LogModalDefaults,
   NavigateFn,
   ShowToastFn,
   TopicDetail,
+  UnsavedEditorState,
 } from "../types";
 
 type TopicTab = "all" | "concepts" | "notes" | "links" | "history";
@@ -28,6 +30,8 @@ export interface TopicDetailViewProps {
   onOpenLinkTopicModal: (topic: TopicDetail) => void;
   onRefresh: () => void;
   showToast: ShowToastFn;
+  onUnsavedChange?: (state: UnsavedEditorState | null) => void;
+  onGuardAction?: GuardActionFn;
 }
 
 export default function TopicDetailView({
@@ -43,6 +47,8 @@ export default function TopicDetailView({
   onOpenLinkTopicModal,
   onRefresh,
   showToast,
+  onUnsavedChange,
+  onGuardAction,
 }: TopicDetailViewProps) {
   const [topic, setTopic] = useState<TopicDetail | null>(null);
   const [tab, setTab] = useState<TopicTab>("all");
@@ -194,7 +200,14 @@ export default function TopicDetailView({
           <button
             key={id}
             type="button"
-            onClick={() => setTab(id)}
+            onClick={() => {
+              if (id === tab) return;
+              if (onGuardAction) {
+                onGuardAction(() => setTab(id));
+              } else {
+                setTab(id);
+              }
+            }}
             className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
               tab === id
                 ? "bg-sage-600 text-white shadow-xs"
@@ -223,6 +236,8 @@ export default function TopicDetailView({
           onNavigate={onNavigate}
           onRefresh={onRefresh}
           showToast={showToast}
+          onUnsavedChange={onUnsavedChange}
+          onGuardAction={onGuardAction}
         />
       )}
 

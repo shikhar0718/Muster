@@ -13,6 +13,7 @@ import ToastContainer from "./components/layout/ToastContainer";
 import Topbar from "./components/layout/Topbar";
 import CommandSearchModal from "./components/common/CommandSearchModal";
 import ModalHost from "./components/modals/ModalHost";
+import UnsavedChangesModal from "./components/modals/UnsavedChangesModal";
 import DailyJournalView from "./views/DailyJournalView";
 import DashboardView from "./views/DashboardView";
 import SearchView from "./views/SearchView";
@@ -31,6 +32,7 @@ import type {
   TimeInfoResponse,
   ToastItem,
   Topic,
+  UnsavedEditorState,
   ViewName,
 } from "./types";
 
@@ -65,6 +67,12 @@ export default function App() {
   const [modal, setModal] = useState<ModalState>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const lastTimeCheckRef = useRef(0);
+  const unsavedRef = useRef<UnsavedEditorState | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [pendingGuard, setPendingGuard] = useState<{
+    editor: UnsavedEditorState;
+    run: () => void;
+  } | null>(null);
 
   const [theme, setTheme] = useState<ThemeMode>(() =>
     localStorage.getItem("kb_theme") === "dark" ? "dark" : "light"
@@ -187,30 +195,31 @@ export default function App() {
     setRefreshKey((k) => k + 1);
   }, []);
 
-  const navigate = useCallback<NavigateFn>((nextView: ViewName, params: NavigateParams = {}) => {
-    const prev = routeRef.current;
-    const isNewStudyTarget =
-      nextView === "study" &&
-      ((params.studyKind !== undefined && params.studyKind !== prev.studyKind) ||
-        (params.studyId !== undefined && params.studyId !== prev.studyId));
+  const handleUnsavedChange = useCallback((state: UnsavedEditorState | null) => {
+    unsavedRef.current = state;
+    setHasUnsavedChanges(Boolean(state));
+  }, []);
 
-    const next: RouteState = {
-      view: nextView,
-      subjectId: params.subjectId !== undefined ? params.subjectId : prev.subjectId,
-      topicId: params.topicId !== undefined ? params.topicId : prev.topicId,
-      date: params.date !== undefined ? params.date : prev.date,
-      studyKind: params.studyKind !== undefined ? params.studyKind : prev.studyKind,
-      studyId: params.studyId !== undefined ? params.studyId : prev.studyId,
-      studyMode:
-        params.studyMode !== undefined
-          ? params.studyMode
-          : isNewStudyTarget
-          ? "read"
-          : prev.studyMode,
-      query: params.query !== undefined ? params.query : prev.query,
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
     };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasUnsavedChanges]);
 
-    if (nextView !== "study" || isNewStudyTarget) {
+  const guardAction = useCallback((action: () => void) => {
+    if (unsavedRef.current) {
+      setPendingGuard({ editor: unsavedRef.current, run: action });
+      return;
+    }
+    action();
+  }, []);
+
+  const performNavigate = useCallback((next: RouteState, isNewStudyTarget: boolean, replace = false) => {
+    if (next.view !== "study" || isNewStudyTarget) {
       setStudyTitle("");
     }
 
@@ -221,13 +230,59 @@ export default function App() {
     const nextUrl = buildRouteUrl(next);
     const currentUrl = window.location.pathname + window.location.search;
     if (nextUrl !== currentUrl) {
-      if (params.replace) {
+      if (replace) {
         window.history.replaceState(next, "", nextUrl);
       } else {
         window.history.pushState(next, "", nextUrl);
       }
     }
   }, []);
+
+  const navigate = useCallback<NavigateFn>(
+    (nextView: ViewName, params: NavigateParams = {}) => {
+      const prev = routeRef.current;
+      const isNewStudyTarget =
+        nextView === "study" &&
+        ((params.studyKind !== undefined && params.studyKind !== prev.studyKind) ||
+          (params.studyId !== undefined && params.studyId !== prev.studyId));
+
+      const next: RouteState = {
+        view: nextView,
+        subjectId: params.subjectId !== undefined ? params.subjectId : prev.subjectId,
+        topicId: params.topicId !== undefined ? params.topicId : prev.topicId,
+        date: params.date !== undefined ? params.date : prev.date,
+        studyKind: params.studyKind !== undefined ? params.studyKind : prev.studyKind,
+        studyId: params.studyId !== undefined ? params.studyId : prev.studyId,
+        studyMode:
+          params.studyMode !== undefined
+            ? params.studyMode
+            : isNewStudyTarget
+            ? "read"
+            : prev.studyMode,
+        query: params.query !== undefined ? params.query : prev.query,
+      };
+
+      const leavesStudy =
+        prev.view === "study" &&
+        (next.view !== "study" ||
+          isNewStudyTarget ||
+          (prev.studyMode === "edit" && next.studyMode === "read"));
+      const leavesTopic =
+        prev.view === "topic" &&
+        (next.view !== "topic" || next.topicId !== prev.topicId);
+
+      if (unsavedRef.current && (leavesStudy || leavesTopic)) {
+        setPendingGuard({
+          editor: unsavedRef.current,
+          run: () => performNavigate(next, isNewStudyTarget, Boolean(params.replace)),
+        });
+        return;
+      }
+
+      performNavigate(next, isNewStudyTarget, Boolean(params.replace));
+    },
+    [performNavigate]
+  );
 
   useEffect(() => {
     const normalized = buildRouteUrl(routeRef.current);
@@ -238,8 +293,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onPopState = () => {
-      const parsed = parseRoute(window.location.pathname, window.location.search);
+    const applyPopRoute = (parsed: RouteState) => {
       const next: RouteState = {
         ...parsed,
         date: parsed.date || routeRef.current.date || serverToday,
@@ -252,6 +306,22 @@ export default function App() {
       setMobileMenuOpen(false);
       setModal(null);
       setCmdOpen(false);
+    };
+
+    const onPopState = () => {
+      const parsed = parseRoute(window.location.pathname, window.location.search);
+      if (unsavedRef.current) {
+        window.history.pushState(routeRef.current, "", buildRouteUrl(routeRef.current));
+        setPendingGuard({
+          editor: unsavedRef.current,
+          run: () => {
+            applyPopRoute(parsed);
+            window.history.replaceState(routeRef.current, "", buildRouteUrl(routeRef.current));
+          },
+        });
+        return;
+      }
+      applyPopRoute(parsed);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -451,6 +521,8 @@ export default function App() {
               onOpenLinkTopicModal={(topic) => setModal({ type: "linkTopic", topic })}
               onRefresh={bumpRefresh}
               showToast={showToast}
+              onUnsavedChange={handleUnsavedChange}
+              onGuardAction={guardAction}
             />
           ) : view === "study" ? (
             <StudyView
@@ -462,6 +534,8 @@ export default function App() {
               onRefresh={bumpRefresh}
               showToast={showToast}
               onDocTitleChange={setStudyTitle}
+              onUnsavedChange={handleUnsavedChange}
+              onGuardAction={guardAction}
             />
           ) : (
             <SearchView
@@ -496,6 +570,35 @@ export default function App() {
         }}
         showToast={showToast}
       />
+
+      {pendingGuard && (
+        <UnsavedChangesModal
+          editorLabel={pendingGuard.editor.label}
+          canSave={Boolean(pendingGuard.editor.onSave)}
+          onKeepEditing={() => setPendingGuard(null)}
+          onDiscardAndContinue={() => {
+            const { editor, run } = pendingGuard;
+            editor.onDiscard?.();
+            unsavedRef.current = null;
+            setHasUnsavedChanges(false);
+            setPendingGuard(null);
+            run();
+          }}
+          onSaveAndContinue={async () => {
+            const { editor, run } = pendingGuard;
+            if (!editor.onSave) return;
+            const ok = await editor.onSave();
+            if (!ok) {
+              setPendingGuard(null);
+              return;
+            }
+            unsavedRef.current = null;
+            setHasUnsavedChanges(false);
+            setPendingGuard(null);
+            run();
+          }}
+        />
+      )}
 
       <ToastContainer toasts={toasts} />
     </div>

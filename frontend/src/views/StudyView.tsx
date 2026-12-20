@@ -24,12 +24,14 @@ import { MasteryBadge } from "../components/common/Cards";
 import StudyEditor from "./study/StudyEditor";
 import StudyReader from "./study/StudyReader";
 import type {
+  GuardActionFn,
   MasteryLevel,
   NavigateFn,
   ShowToastFn,
   StudyDocument,
   StudyKind,
   StudyMode,
+  UnsavedEditorState,
 } from "../types";
 
 export interface StudyViewProps {
@@ -41,6 +43,8 @@ export interface StudyViewProps {
   onRefresh: () => void;
   showToast: ShowToastFn;
   onDocTitleChange?: (title: string) => void;
+  onUnsavedChange?: (state: UnsavedEditorState | null) => void;
+  onGuardAction?: GuardActionFn;
 }
 
 export default function StudyView({
@@ -52,6 +56,8 @@ export default function StudyView({
   onRefresh,
   showToast,
   onDocTitleChange,
+  onUnsavedChange,
+  onGuardAction,
 }: StudyViewProps) {
   const [doc, setDoc] = useState<StudyDocument | null>(null);
   const [draft, setDraft] = useState("");
@@ -61,6 +67,16 @@ export default function StudyView({
   const [error, setError] = useState("");
   const [filenameConflict, setFilenameConflict] = useState<FilenameConflictInfo | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const draftRef = useRef(draft);
+  const filenameRef = useRef(filename);
+  draftRef.current = draft;
+  filenameRef.current = filename;
+
+  const isDirty = Boolean(
+    doc &&
+      (draft !== (doc.content || "") ||
+        filename.trim() !== (doc.note_file || "").trim())
+  );
 
   const kind: StudyKind = studyKind === "topic" ? "topic" : "concept";
   const baseApi =
@@ -101,6 +117,64 @@ export default function StudyView({
 
   const headings = useMemo(() => extractMarkdownHeadings(doc?.content || ""), [doc?.content]);
 
+  const saveContent = useCallback(
+    async (newContent = draftRef.current, newFilename = filenameRef.current): Promise<boolean> => {
+      if (!baseApi) return false;
+      setSaving(true);
+      setFilenameConflict(null);
+      try {
+        const saved = await api<StudyDocument>(baseApi, {
+          method: "PUT",
+          body: { content: newContent, filename: newFilename.trim() || null },
+        });
+        setDoc(saved);
+        setDraft(saved.content || "");
+        setFilename(saved.note_file || "");
+        onRefresh();
+        showToast(`Saved to notes/${saved.note_file}`);
+        return true;
+      } catch (err) {
+        const conflict = asFilenameConflict(err);
+        if (conflict) {
+          setDraft(newContent);
+          setFilename(newFilename);
+          setFilenameConflict(conflict);
+          if (studyMode !== "edit") onChangeMode("edit");
+          showToast(conflict.message, true);
+        } else {
+          showToast(errorMessage(err), true);
+        }
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [baseApi, onRefresh, showToast, studyMode, onChangeMode]
+  );
+
+  const discardChanges = useCallback(() => {
+    setDraft(doc?.content || "");
+    setFilename(doc?.note_file || "");
+    setFilenameConflict(null);
+  }, [doc?.content, doc?.note_file]);
+
+  useEffect(() => {
+    if (!onUnsavedChange) return;
+    if (isDirty && doc) {
+      onUnsavedChange({
+        label: `Markdown editor for "${doc.title}"`,
+        onSave: () => saveContent(draftRef.current, filenameRef.current),
+        onDiscard: discardChanges,
+      });
+    } else {
+      onUnsavedChange(null);
+    }
+  }, [isDirty, doc, saveContent, discardChanges, onUnsavedChange]);
+
+  useEffect(() => {
+    return () => onUnsavedChange?.(null);
+  }, [onUnsavedChange]);
+
   if (loading) {
     return <div className="h-64 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-obsidian-800" />;
   }
@@ -110,44 +184,22 @@ export default function StudyView({
 
   const isEdit = studyMode === "edit";
 
-  const saveContent = async (newContent = draft, newFilename = filename) => {
-    setSaving(true);
-    setFilenameConflict(null);
-    try {
-      const saved = await api<StudyDocument>(baseApi, {
-        method: "PUT",
-        body: { content: newContent, filename: newFilename.trim() || null },
-      });
-      setDoc(saved);
-      setDraft(saved.content || "");
-      setFilename(saved.note_file || "");
-      onRefresh();
-      showToast(`Saved to notes/${saved.note_file}`);
-    } catch (err) {
-      const conflict = asFilenameConflict(err);
-      if (conflict) {
-        setDraft(newContent);
-        setFilename(newFilename);
-        setFilenameConflict(conflict);
-        if (!isEdit) onChangeMode("edit");
-        showToast(conflict.message, true);
-      } else {
-        showToast(errorMessage(err), true);
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const text = await file.text();
       if (isEdit) {
-        setDraft(text);
-        if (!filename.trim()) setFilename(file.name);
-        showToast(`Loaded "${file.name}" into editor — click Save .md File to persist.`);
+        const applyLoadedText = () => {
+          setDraft(text);
+          if (!filenameRef.current.trim()) setFilename(file.name);
+          showToast(`Loaded "${file.name}" into editor — click Save .md File to persist.`);
+        };
+        if (isDirty && onGuardAction) {
+          onGuardAction(applyLoadedText);
+        } else {
+          applyLoadedText();
+        }
       } else {
         const targetName = doc.note_file ? doc.note_file : file.name;
         await saveContent(text, targetName);
@@ -288,14 +340,22 @@ export default function StudyView({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sand-200 bg-white px-4 py-2.5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
-        <div className="flex min-w-0 items-center gap-2 rounded-lg border border-sand-200 bg-sand-50 px-3 py-1.5 font-mono text-xs text-stone-700 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200">
-          <FileText className="h-3.5 w-3.5 shrink-0 text-sage-600 dark:text-sage-400" />
-          <span className="truncate">
-            {doc.abs_path ||
-              (doc.note_file
-                ? `notes/${doc.note_file}`
-                : "Not saved as a .md file yet — click Save or Upload .md")}
-          </span>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-sand-200 bg-sand-50 px-3 py-1.5 font-mono text-xs text-stone-700 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200">
+            <FileText className="h-3.5 w-3.5 shrink-0 text-sage-600 dark:text-sage-400" />
+            <span className="truncate">
+              {doc.abs_path ||
+                (doc.note_file
+                  ? `notes/${doc.note_file}`
+                  : "Not saved as a .md file yet — click Save or Upload .md")}
+            </span>
+          </div>
+          {isDirty && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              Unsaved changes
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -340,6 +400,7 @@ export default function StudyView({
           doc={doc}
           draft={draft}
           filename={filename}
+          isDirty={isDirty}
           filenameConflict={filenameConflict}
           saving={saving}
           onDraftChange={setDraft}

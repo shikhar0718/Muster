@@ -190,6 +190,14 @@ export interface NavigateParams {
 export type NavigateFn = (nextView: ViewName, params?: NavigateParams) => void;
 export type ShowToastFn = (message: string, isError?: boolean) => void;
 
+export interface UnsavedEditorState {
+  label: string;
+  onSave?: () => Promise<boolean>;
+  onDiscard?: () => void;
+}
+
+export type GuardActionFn = (action: () => void) => void;
+
 export interface LogModalDefaults {
   date?: string;
   subjectId?: number;

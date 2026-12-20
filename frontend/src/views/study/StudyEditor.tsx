@@ -8,6 +8,7 @@ export interface StudyEditorProps {
   doc: StudyDocument;
   draft: string;
   filename: string;
+  isDirty?: boolean;
   filenameConflict: FilenameConflictInfo | null;
   saving: boolean;
   onDraftChange: (value: string) => void;
@@ -20,6 +21,7 @@ export default function StudyEditor({
   doc,
   draft,
   filename,
+  isDirty = false,
   filenameConflict,
   saving,
   onDraftChange,
@@ -79,9 +81,17 @@ export default function StudyEditor({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div>
-          <label className="mb-1.5 block text-xs font-semibold text-stone-500 dark:text-stone-400">
-            Markdown Source (Ctrl+S to save)
-          </label>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <label className="block text-xs font-semibold text-stone-500 dark:text-stone-400">
+              Markdown Source (Ctrl+S to save)
+            </label>
+            {isDirty && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                Unsaved changes
+              </span>
+            )}
+          </div>
           <textarea
             value={draft}
             onChange={(e) => onDraftChange(e.target.value)}
