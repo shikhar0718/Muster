@@ -12,6 +12,7 @@ import Sidebar from "./components/layout/Sidebar";
 import ToastContainer from "./components/layout/ToastContainer";
 import Topbar from "./components/layout/Topbar";
 import CommandSearchModal from "./components/common/CommandSearchModal";
+import ConfirmModal from "./components/common/ConfirmModal";
 import ModalHost from "./components/modals/ModalHost";
 import UnsavedChangesModal from "./components/modals/UnsavedChangesModal";
 import DailyJournalView from "./views/DailyJournalView";
@@ -72,6 +73,13 @@ export default function App() {
   const [pendingGuard, setPendingGuard] = useState<{
     editor: UnsavedEditorState;
     run: () => void;
+  } | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    destructive?: boolean;
+    onConfirm: () => Promise<void>;
   } | null>(null);
 
   const [theme, setTheme] = useState<ThemeMode>(() =>
@@ -343,8 +351,16 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = document.activeElement?.tagName?.toLowerCase();
-      const typing = tag === "input" || tag === "textarea" || tag === "select";
+      if (modal !== null || pendingGuard !== null || confirmState !== null) return;
+      const target = e.target as HTMLElement | null;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const tag = activeEl?.tagName?.toLowerCase();
+      const typing =
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        Boolean(activeEl?.isContentEditable) ||
+        Boolean(target?.closest('[role="dialog"]'));
       if ((e.key === "/" && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
         e.preventDefault();
         setCmdOpen(true);
@@ -352,41 +368,65 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [modal, pendingGuard, confirmState]);
 
-  const handleDeleteSubject = async (subj: Subject) => {
-    if (!confirm(`Delete subject "${subj.name}" and ALL its topics, concepts, and daily logs?`)) return;
-    try {
-      await api(`/api/subjects/${subj.id}`, { method: "DELETE" });
-      showToast("Subject deleted");
-      bumpRefresh();
-      navigate("subjects");
-    } catch (err) {
-      showToast(errorMessage(err), true);
-    }
+  const handleDeleteSubject = (subj: Subject) => {
+    setConfirmState({
+      title: "Delete Subject",
+      message: `Delete subject "${subj.name}" and ALL its topics, concepts, and daily logs?`,
+      confirmLabel: "Delete Subject",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await api(`/api/subjects/${subj.id}`, { method: "DELETE" });
+          showToast("Subject deleted");
+          setConfirmState(null);
+          bumpRefresh();
+          navigate("subjects");
+        } catch (err) {
+          showToast(errorMessage(err), true);
+        }
+      },
+    });
   };
 
-  const handleDeleteTopic = async (topic: Topic) => {
-    if (!confirm(`Delete topic "${topic.name}" and its concepts/logs?`)) return;
-    try {
-      await api(`/api/topics/${topic.id}`, { method: "DELETE" });
-      showToast("Topic deleted");
-      bumpRefresh();
-      navigate("subject", { subjectId: topic.subject_id });
-    } catch (err) {
-      showToast(errorMessage(err), true);
-    }
+  const handleDeleteTopic = (topic: Topic) => {
+    setConfirmState({
+      title: "Delete Topic",
+      message: `Delete topic "${topic.name}" and its concepts and logs?`,
+      confirmLabel: "Delete Topic",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await api(`/api/topics/${topic.id}`, { method: "DELETE" });
+          showToast("Topic deleted");
+          setConfirmState(null);
+          bumpRefresh();
+          navigate("subject", { subjectId: topic.subject_id });
+        } catch (err) {
+          showToast(errorMessage(err), true);
+        }
+      },
+    });
   };
 
-  const handleDeleteLog = async (logId: number) => {
-    if (!confirm("Delete this daily learning entry? (Any concepts added to the topic will remain.)")) return;
-    try {
-      await api(`/api/daily/${logId}`, { method: "DELETE" });
-      showToast("Learning entry deleted");
-      bumpRefresh();
-    } catch (err) {
-      showToast(errorMessage(err), true);
-    }
+  const handleDeleteLog = (logId: number) => {
+    setConfirmState({
+      title: "Delete Daily Log",
+      message: "Delete this daily learning entry? (Any concepts added to the topic will remain.)",
+      confirmLabel: "Delete Entry",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await api(`/api/daily/${logId}`, { method: "DELETE" });
+          showToast("Learning entry deleted");
+          setConfirmState(null);
+          bumpRefresh();
+        } catch (err) {
+          showToast(errorMessage(err), true);
+        }
+      },
+    });
   };
 
   const handleExportMd = async () => {
@@ -597,6 +637,18 @@ export default function App() {
             setPendingGuard(null);
             run();
           }}
+        />
+      )}
+
+      {confirmState && (
+        <ConfirmModal
+          open
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmLabel={confirmState.confirmLabel}
+          destructive={confirmState.destructive}
+          onConfirm={confirmState.onConfirm}
+          onCancel={() => setConfirmState(null)}
         />
       )}
 

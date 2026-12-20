@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { BookOpen, FileText, Plus } from "lucide-react";
 import { api, errorMessage } from "../../lib/api";
 import { MasteryBadge } from "../../components/common/Cards";
+import ConfirmModal from "../../components/common/ConfirmModal";
 import MarkdownRenderer from "../../components/common/MarkdownRenderer";
 import type { Concept, MasteryLevel, NavigateFn, ShowToastFn } from "../../types";
 
@@ -21,6 +23,8 @@ export default function TopicConceptsSection({
   onRefresh,
   showToast,
 }: TopicConceptsSectionProps) {
+  const [confirmConcept, setConfirmConcept] = useState<Concept | null>(null);
+
   const cycleMastery = async (concept: Concept) => {
     const order: MasteryLevel[] = ["learning", "familiar", "mastered"];
     const next = order[(order.indexOf(concept.mastery) + 1) % order.length];
@@ -33,10 +37,10 @@ export default function TopicConceptsSection({
   };
 
   const deleteConcept = async (conceptId: number) => {
-    if (!confirm("Delete this concept?")) return;
     try {
       await api(`/api/concepts/${conceptId}`, { method: "DELETE" });
       showToast("Concept deleted");
+      setConfirmConcept(null);
       onRefresh();
     } catch (err) {
       showToast(errorMessage(err), true);
@@ -120,7 +124,9 @@ export default function TopicConceptsSection({
                   </button>
                   <button
                     type="button"
-                    onClick={() => deleteConcept(c.id)}
+                    aria-label={`Delete concept ${c.title}`}
+                    title="Delete concept"
+                    onClick={() => setConfirmConcept(c)}
                     className="rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
                   >
                     ✕
@@ -143,6 +149,20 @@ export default function TopicConceptsSection({
           ))}
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmConcept)}
+        title="Delete Concept"
+        message={
+          confirmConcept
+            ? `Delete concept "${confirmConcept.title}"? Any linked Markdown file on disk stays unless removed separately.`
+            : ""
+        }
+        confirmLabel="Delete Concept"
+        destructive
+        onCancel={() => setConfirmConcept(null)}
+        onConfirm={() => (confirmConcept ? deleteConcept(confirmConcept.id) : undefined)}
+      />
     </section>
   );
 }

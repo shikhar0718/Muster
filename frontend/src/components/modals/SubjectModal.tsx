@@ -69,11 +69,13 @@ export default function SubjectModal({
         </div>
         <div>
           <label className={modalLabelCls}>Accent Color</label>
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap gap-2.5" role="group" aria-label="Accent color swatches">
             {PALETTE.map((c) => (
               <button
                 key={c}
                 type="button"
+                aria-label={`Select color ${c}`}
+                aria-pressed={color === c}
                 onClick={() => setColor(c)}
                 className={`h-7 w-7 rounded-full transition ${
                   color === c

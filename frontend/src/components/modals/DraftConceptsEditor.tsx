@@ -55,6 +55,7 @@ export default function DraftConceptsEditor({
                 className={`${modalInputCls} flex-1`}
               />
               <select
+                aria-label="Concept mastery level"
                 value={d.mastery}
                 onChange={(e) => onUpdate(d.id, { mastery: e.target.value as MasteryLevel })}
                 className={`${modalInputCls} w-28`}
@@ -65,6 +66,8 @@ export default function DraftConceptsEditor({
               </select>
               <button
                 type="button"
+                aria-label={`Remove draft concept ${d.title.trim() || "entry"}`}
+                title="Remove draft concept"
                 onClick={() => onRemove(d.id)}
                 className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/15"
               >

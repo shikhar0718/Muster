@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Save, Sparkles } from "lucide-react";
 import { defaultStudyTemplate, type FilenameConflictInfo } from "../../lib/api";
+import ConfirmModal from "../../components/common/ConfirmModal";
 import FilenameConflictAlert from "../../components/common/FilenameConflictAlert";
 import MarkdownRenderer from "../../components/common/MarkdownRenderer";
 import type { StudyDocument } from "../../types";
@@ -29,6 +31,8 @@ export default function StudyEditor({
   onApplySuggestedFilename,
   onSave,
 }: StudyEditorProps) {
+  const [confirmTemplateOpen, setConfirmTemplateOpen] = useState(false);
+
   return (
     <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
       <div className="mb-4 space-y-3">
@@ -53,7 +57,10 @@ export default function StudyEditor({
             <button
               type="button"
               onClick={() => {
-                if (draft.trim() && !confirm("Replace current editor text with the study template?")) return;
+                if (draft.trim()) {
+                  setConfirmTemplateOpen(true);
+                  return;
+                }
                 onDraftChange(defaultStudyTemplate(doc));
               }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-sand-200 bg-sand-50 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
@@ -115,6 +122,18 @@ export default function StudyEditor({
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        open={confirmTemplateOpen}
+        title="Insert Study Template"
+        message="Replace current editor text with the default study template?"
+        confirmLabel="Replace Content"
+        onCancel={() => setConfirmTemplateOpen(false)}
+        onConfirm={() => {
+          onDraftChange(defaultStudyTemplate(doc));
+          setConfirmTemplateOpen(false);
+        }}
+      />
     </div>
   );
 }

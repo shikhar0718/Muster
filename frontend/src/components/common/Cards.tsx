@@ -61,7 +61,12 @@ export function TopicCard({ topic, highlightQuery = "", onOpenTopic }: TopicCard
       role="button"
       tabIndex={0}
       onClick={() => onOpenTopic(topic.id)}
-      onKeyDown={(e) => e.key === "Enter" && onOpenTopic(topic.id)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpenTopic(topic.id);
+        }
+      }}
       className="group flex flex-col justify-between rounded-2xl border border-sand-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-sage-400 hover:shadow-md dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-sage-500/70"
     >
       <div>

@@ -91,6 +91,8 @@ export default function TopicLinksSection({
                   </div>
                   <button
                     type="button"
+                    aria-label={`Delete resource ${r.title}`}
+                    title="Delete resource"
                     onClick={() => deleteResource(r.id)}
                     className="rounded-lg px-2 py-0.5 text-xs text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/15"
                   >
@@ -150,6 +152,8 @@ export default function TopicLinksSection({
                 </button>
                 <button
                   type="button"
+                  aria-label={`Unlink topic ${rt.name}`}
+                  title="Unlink topic"
                   onClick={() => unlinkTopic(rt.id)}
                   className="rounded-lg px-2 py-0.5 text-xs text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/15"
                 >
