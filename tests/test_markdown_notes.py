@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 
-from backend import FilenameConflictError, ValidationError
+from backend import FilenameConflictError, NotFoundError, ValidationError
 from helpers import BaseKBTestCase
 
 
@@ -187,3 +188,27 @@ class MarkdownNotesTests(BaseKBTestCase):
             [t["name"] for t in reopened.search_topics("heartbeating", include_content=True)],
             ["Membership Protocols"],
         )
+
+    def test_note_image_assets_storage_deduplication_and_traversal_guards(self) -> None:
+        tiny_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+        b64 = base64.b64encode(tiny_png).decode("ascii")
+
+        first = self.kb.save_note_asset("arch diagram.png", f"data:image/png;base64,{b64}", subfolder="HLD/Cluster Topic")
+        self.assertTrue(first["url"].startswith("/api/notes/assets/HLD/Cluster%20Topic/"))
+        self.assertTrue(first["markdown"].startswith("![arch diagram](/api/notes/assets/"))
+        resolved = self.kb.resolve_note_asset(first["asset_path"])
+        self.assertTrue(resolved.is_file())
+        self.assertEqual(resolved.read_bytes(), tiny_png)
+
+        second = self.kb.save_note_asset("arch diagram.png", b64, subfolder="HLD/Cluster Topic")
+        self.assertNotEqual(first["asset_path"], second["asset_path"])
+        self.assertIn("-part2.png", second["asset_path"])
+
+        with self.assertRaises(ValidationError):
+            self.kb.save_note_asset("xss.svg", base64.b64encode(b"<svg/>").decode("ascii"))
+
+        with self.assertRaises(ValidationError):
+            self.kb.resolve_note_asset("../escape.png")
+
+        with self.assertRaises(NotFoundError):
+            self.kb.resolve_note_asset("HLD/missing.png")

@@ -104,6 +104,27 @@ class KBHandlerBase(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_binary_asset(self, target: Path) -> None:
+        ext_map = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".gif": "image/gif",
+            ".webp": "image/webp",
+        }
+        content_type = ext_map.get(target.suffix.lower())
+        if not content_type:
+            content_type, _ = mimetypes.guess_type(str(target))
+        data = target.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type or "application/octet-stream")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=3600")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self._send_cors_headers()
+        self.end_headers()
+        self.wfile.write(data)
+
     def read_json_body(self) -> dict[str, Any]:
         length_hdr = self.headers.get("Content-Length")
         if not length_hdr:
@@ -115,7 +136,8 @@ class KBHandlerBase(BaseHTTPRequestHandler):
         if length <= 0:
             return {}
         if length > MAX_BODY_BYTES:
-            raise ValidationError("Request payload exceeds 2 MB limit.")
+            limit_mb = MAX_BODY_BYTES // (1024 * 1024)
+            raise ValidationError(f"Request payload exceeds {limit_mb} MB limit.")
         raw = self.rfile.read(length)
         try:
             parsed = json.loads(raw.decode("utf-8"))

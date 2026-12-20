@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "katex/dist/katex.min.css";
 @plugin "@tailwindcss/typography";
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -68,4 +69,75 @@
 
 .prose :not(pre) > code {
   @apply rounded-md bg-sand-100 px-1.5 py-0.5 text-[0.85em] font-medium text-sage-800 dark:bg-obsidian-800 dark:text-sage-300;
+}
+
+.prose .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25rem;
+}
+
+/* Crisp syntax-highlighting palette calibrated for dark obsidian/pine code blocks */
+.prose pre code.hljs {
+  background: transparent;
+  color: #eaf2ee;
+  padding: 0;
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: #88a097;
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-subst,
+.hljs-meta .hljs-keyword {
+  color: #9dc8bd;
+  font-weight: 600;
+}
+
+.hljs-string,
+.hljs-doctag,
+.hljs-regexp,
+.hljs-addition {
+  color: #e2c07d;
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-symbol,
+.hljs-bullet {
+  color: #d6a472;
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-title.function_,
+.hljs-title.class_,
+.hljs-built_in,
+.hljs-type {
+  color: #7bd4b8;
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-name {
+  color: #a9d6e5;
+}
+
+.hljs-deletion {
+  color: #f28b82;
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 700;
 }

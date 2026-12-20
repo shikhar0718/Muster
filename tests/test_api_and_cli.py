@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import sys
@@ -242,6 +243,27 @@ class HTTPAndCLITests(BaseKBTestCase):
         self.assertEqual(conflict_res["suggested_filename"], "Eigenvalue-part2.md")
         status, _ = self._request("DELETE", f"/api/concepts/{c_conflict['id']}")
         self.assertEqual(status, 200)
+
+        png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+        status, uploaded = self._request(
+            "POST",
+            "/api/notes/assets",
+            {
+                "filename": "pca plot.png",
+                "data_base64": base64.b64encode(png_bytes).decode("ascii"),
+                "subfolder": "Linear Algebra",
+            },
+        )
+        self.assertEqual(status, 201)
+        req = urllib.request.Request(f"{self.base_url}{uploaded['url']}", method="GET")
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("Content-Type"), "image/png")
+            self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(resp.read(), png_bytes)
+
+        bad_asset_status, _ = self._request("GET", "/api/notes/assets/..%2Fknowledge_base.db")
+        self.assertEqual(bad_asset_status, 400)
 
         status, bad_md = self._request(
             "PUT",

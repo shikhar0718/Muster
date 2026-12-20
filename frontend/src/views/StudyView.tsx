@@ -413,6 +413,7 @@ export default function StudyView({
             setFilenameConflict(null);
           }}
           onSave={() => saveContent()}
+          showToast={showToast}
         />
       ) : (
         <StudyReader

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import re
 import sqlite3
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from .exceptions import FilenameConflictError, ValidationError
+from .config import ALLOWED_IMAGE_EXTENSIONS, MAX_ASSET_BYTES
+from .exceptions import FilenameConflictError, NotFoundError, ValidationError
 from .external_time import audit_now_iso as now_iso
 from .utils import slugify_filename
 
@@ -28,6 +32,111 @@ class MarkdownNotesMixin:
         if candidate == notes_root:
             raise ValidationError("Markdown file path must reference a file.")
         return candidate
+
+    def _assets_root(self) -> Path:
+        return (self.notes_dir / "assets").resolve()  # type: ignore[attr-defined]
+
+    def resolve_note_asset(self, rel_asset_path: str) -> Path:
+        """Resolve an existing image asset safely inside notes/assets/."""
+        cleaned = (rel_asset_path or "").strip().replace("\\", "/").lstrip("/")
+        if not cleaned:
+            raise ValidationError("Asset path cannot be empty.")
+        assets_root = self._assets_root()
+        target = (assets_root / cleaned).resolve()
+        try:
+            target.relative_to(assets_root)
+        except ValueError as exc:
+            raise ValidationError("Invalid asset path outside notes/assets directory.") from exc
+        if target == assets_root or target.suffix.lower() not in ALLOWED_IMAGE_EXTENSIONS:
+            raise ValidationError("Unsupported asset file type.")
+        if not target.is_file():
+            raise NotFoundError("Note asset not found.")
+        return target
+
+    def save_note_asset(
+        self,
+        filename: str,
+        data_base64: str,
+        subfolder: str = "",
+    ) -> dict[str, Any]:
+        """Store an uploaded PNG/JPG/GIF/WEBP image inside notes/assets/ and return its URL."""
+        raw_data = (data_base64 or "").strip()
+        if not raw_data:
+            raise ValidationError("Image data cannot be empty.")
+
+        mime_ext_map = {
+            "image/png": ".png",
+            "image/jpeg": ".jpg",
+            "image/jpg": ".jpg",
+            "image/gif": ".gif",
+            "image/webp": ".webp",
+        }
+        inferred_ext = ""
+        if raw_data.startswith("data:"):
+            header, _, b64_payload = raw_data.partition(",")
+            if not b64_payload:
+                raise ValidationError("Malformed image data URL.")
+            mime = header[5:].split(";", 1)[0].strip().lower()
+            if mime not in mime_ext_map:
+                raise ValidationError("Unsupported image type. Use PNG, JPG, GIF, or WEBP.")
+            inferred_ext = mime_ext_map[mime]
+            raw_data = b64_payload
+
+        try:
+            raw_bytes = base64.b64decode(raw_data, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValidationError("Image payload must be valid base64.") from exc
+
+        if not raw_bytes:
+            raise ValidationError("Image file cannot be empty.")
+        if len(raw_bytes) > MAX_ASSET_BYTES:
+            limit_mb = MAX_ASSET_BYTES // (1024 * 1024)
+            raise ValidationError(f"Image size exceeds {limit_mb} MB limit.")
+
+        raw_name = Path((filename or "").strip().replace("\\", "/")).name
+        suffix = Path(raw_name).suffix.lower() or inferred_ext
+        if suffix == ".jpeg":
+            suffix = ".jpeg"
+        if suffix not in ALLOWED_IMAGE_EXTENSIONS:
+            raise ValidationError("Unsupported image extension. Use .png, .jpg, .jpeg, .gif, or .webp.")
+
+        stem = slugify_filename(Path(raw_name).stem or "image")
+        sub_parts: list[str] = []
+        for seg in (subfolder or "").replace("\\", "/").split("/"):
+            seg = seg.strip()
+            if not seg:
+                continue
+            if seg in (".", "..") or ":" in seg:
+                raise ValidationError("Invalid subfolder segment.")
+            sub_parts.append(slugify_filename(seg))
+
+        assets_root = self._assets_root()
+        target_dir = assets_root.joinpath(*sub_parts) if sub_parts else assets_root
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+        counter = 1
+        while True:
+            candidate_name = f"{stem}{suffix}" if counter == 1 else f"{stem}-part{counter}{suffix}"
+            target = (target_dir / candidate_name).resolve()
+            try:
+                target.relative_to(assets_root)
+            except ValueError as exc:
+                raise ValidationError("Invalid asset destination path.") from exc
+            if not target.exists():
+                break
+            counter += 1
+
+        target.write_bytes(raw_bytes)
+        rel_asset_path = target.relative_to(assets_root).as_posix()
+        alt_text = Path(raw_name).stem or stem
+        url = f"/api/notes/assets/{urllib.parse.quote(rel_asset_path, safe='/')}"
+        return {
+            "asset_path": rel_asset_path,
+            "filename": target.name,
+            "size": len(raw_bytes),
+            "url": url,
+            "markdown": f"![{alt_text}]({url})",
+        }
 
     def _read_note_with_stat(self, rel_path: str) -> tuple[str, int, int] | None:
         if not rel_path:

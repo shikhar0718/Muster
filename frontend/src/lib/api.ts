@@ -102,7 +102,40 @@ export function safeUrl(url?: string | null): string {
   const trimmed = String(url || "").trim();
   if (!trimmed) return "";
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^\/api\/notes\/assets\/[^\s?#]+(?:\?[^\s#]*)?$/i.test(trimmed)) return trimmed;
   return "";
+}
+
+export interface UploadedNoteAsset {
+  asset_path: string;
+  filename: string;
+  size: number;
+  url: string;
+  markdown: string;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error || new Error("Failed to read image file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function uploadNoteAsset(
+  file: File,
+  subfolder = ""
+): Promise<UploadedNoteAsset> {
+  const dataUrl = await readFileAsDataUrl(file);
+  return api<UploadedNoteAsset>("/api/notes/assets", {
+    method: "POST",
+    body: {
+      filename: file.name || "pasted-image.png",
+      data_base64: dataUrl,
+      subfolder,
+    },
+  });
 }
 
 export async function copyText(text: string): Promise<void> {

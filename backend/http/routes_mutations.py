@@ -80,6 +80,15 @@ def dispatch_post(
         handler.send_json(HTTPStatus.CREATED, created)
         return
 
+    if path == "/api/notes/assets":
+        created = kb.save_note_asset(
+            filename=str(body.get("filename") or ""),
+            data_base64=str(body.get("data_base64") or ""),
+            subfolder=str(body.get("subfolder") or ""),
+        )
+        handler.send_json(HTTPStatus.CREATED, created)
+        return
+
     if _try_open_markdown(handler, kb, path) or _try_save_markdown(handler, kb, path, body):
         return
 

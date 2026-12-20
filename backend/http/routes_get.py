@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import urllib.parse
 from http import HTTPStatus
 
 from ..external_time import get_external_time_info
@@ -45,6 +46,12 @@ def dispatch_get(handler: KBHandlerBase, kb: KnowledgeBase, path: str, qs: dict[
         include_content = (arg("include_content") or "").lower() in ("1", "true", "yes")
         results = kb.search_topics(q, subject_id=subj_id, include_content=include_content)
         handler.send_json(HTTPStatus.OK, {"query": q, "topics": results})
+        return
+
+    if path.startswith("/api/notes/assets/"):
+        rel_asset_path = urllib.parse.unquote(path[len("/api/notes/assets/") :])
+        target = kb.resolve_note_asset(rel_asset_path)
+        handler.send_binary_asset(target)
         return
 
     if m := re.fullmatch(r"/api/(topics|concepts)/(\d+)/markdown/download", path):
