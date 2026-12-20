@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3a7d6d" />
+      <stop offset="100%" stop-color="#224f44" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e3b86d" />
+      <stop offset="100%" stop-color="#c89b54" />
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="112" stroke="#6ea497" stroke-opacity="0.35" stroke-width="6" />
+  <!-- Left & right open book pages -->
+  <path
+    d="M118 152C118 139.85 127.85 130 140 130H206C231.405 130 252 150.595 252 176V366C252 350.536 239.464 338 224 338H140C127.85 338 118 328.15 118 316V152Z"
+    fill="#faf8f3"
+  />
+  <path
+    d="M394 152C394 139.85 384.15 130 372 130H306C280.595 130 260 150.595 260 176V366C260 350.536 272.536 338 288 338H372C384.15 338 394 328.15 394 316V152Z"
+    fill="#f2ede2"
+  />
+  <!-- Subtle page rule lines -->
+  <rect x="148" y="176" width="72" height="12" rx="6" fill="#9dc8bd" fill-opacity="0.65" />
+  <rect x="148" y="210" width="60" height="12" rx="6" fill="#9dc8bd" fill-opacity="0.45" />
+  <rect x="148" y="244" width="68" height="12" rx="6" fill="#9dc8bd" fill-opacity="0.45" />
+  <!-- Bookmark ribbon on right page -->
+  <path
+    d="M312 130H352V244L332 224L312 244V130Z"
+    fill="url(#gold)"
+  />
+  <!-- Spine shadow -->
+  <rect x="252" y="168" width="8" height="202" rx="4" fill="#1d433a" fill-opacity="0.22" />
+</svg>

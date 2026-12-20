@@ -64,6 +64,8 @@ class KBHandlerBase(BaseHTTPRequestHandler):
     web_dir: Path
 
     def log_message(self, format: str, *args: Any) -> None:
+        if sys.stderr is None:
+            return
         super().log_message(format, *args)
 
     def _extract_trusted_origin(self) -> str | None:
@@ -223,8 +225,14 @@ class KBHandlerBase(BaseHTTPRequestHandler):
             content_type = "text/css; charset=utf-8"
         elif suffix == ".html":
             content_type = "text/html; charset=utf-8"
+        elif suffix == ".webmanifest":
+            content_type = "application/manifest+json; charset=utf-8"
         elif suffix == ".svg":
             content_type = "image/svg+xml"
+        elif suffix == ".png":
+            content_type = "image/png"
+        elif suffix == ".ico":
+            content_type = "image/x-icon"
         elif suffix == ".woff2":
             content_type = "font/woff2"
         elif suffix == ".woff":
@@ -244,6 +252,8 @@ class KBHandlerBase(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type or "application/octet-stream")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", cache_control)
+        if clean_rel == "sw.js":
+            self.send_header("Service-Worker-Allowed", "/")
         self.end_headers()
         self.wfile.write(data)
 
