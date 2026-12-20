@@ -248,3 +248,29 @@ class StorageCoreTests(BaseKBTestCase):
         self.assertEqual(self.kb.list_topics(), [])
         self.assertEqual(self.kb.get_day_overview("2026-12-19")["logs"], [])
         self.assertFalse((self.kb.notes_dir / "AtomicDisk").exists())
+
+    def test_dashboard_streak_weekly_minutes_and_needs_review_filters(self) -> None:
+        math = self.kb.create_subject("Math")
+        calc = self.kb.create_topic(math["id"], "Calculus")
+        la = self.kb.create_topic(math["id"], "Linear Algebra")
+        self.kb.add_concept(calc["id"], "Chain Rule", mastery="learning")
+        self.kb.add_concept(la["id"], "Eigenvalue", mastery="mastered")
+
+        # 3-day consecutive streak ending 2026-12-19 + older entry outside 7-day window
+        self.kb.create_daily_log(learned_date="2026-12-01", topic_id=calc["id"], title="Old session", duration_minutes=90)
+        self.kb.create_daily_log(learned_date="2026-12-17", topic_id=calc["id"], title="Derivatives", duration_minutes=25)
+        self.kb.create_daily_log(learned_date="2026-12-18", topic_id=la["id"], title="Matrices", duration_minutes=40)
+        self.kb.create_daily_log(learned_date="2026-12-19", topic_id=calc["id"], title="Integrals", duration_minutes=35)
+
+        dash = self.kb.get_dashboard()
+        self.assertEqual(dash["stats"]["streak_days"], 3)
+        self.assertEqual(dash["stats"]["weekly_minutes"], 100)
+        self.assertEqual(dash["stats"]["total_minutes"], 190)
+        self.assertEqual(dash["stats"]["needs_review_concepts"], 1)
+        self.assertEqual([c["title"] for c in dash["review_concepts"]], ["Chain Rule"])
+
+        review_topics = self.kb.list_topics(needs_review=True)
+        self.assertEqual([t["name"] for t in review_topics], ["Calculus"])
+        review_all = self.kb.search_all("", mastery="learning")
+        self.assertEqual([c["title"] for c in review_all["concepts"]], ["Chain Rule"])
+        self.assertEqual([t["name"] for t in review_all["topics"]], ["Calculus"])

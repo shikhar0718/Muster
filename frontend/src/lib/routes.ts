@@ -9,6 +9,7 @@ export interface RouteState {
   studyId: number | null;
   studyMode: StudyMode;
   query: string;
+  needsReview: boolean;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,6 +30,7 @@ export function defaultRouteState(): RouteState {
     studyId: null,
     studyMode: "read",
     query: "",
+    needsReview: false,
   };
 }
 
@@ -38,6 +40,7 @@ export function parseRoute(pathname: string, search = ""): RouteState {
   const cleanPath = (pathname || "/").replace(/\/+$/, "") || "/";
   const parts = cleanPath.split("/").filter(Boolean);
   const params = new URLSearchParams(search || "");
+  const reviewFlag = params.get("review") === "1";
 
   if (parts.length === 0) {
     return base;
@@ -55,7 +58,7 @@ export function parseRoute(pathname: string, search = ""): RouteState {
   if (parts[0] === "subjects") {
     const subjectId = parsePositiveId(parts[1]);
     if (parts.length === 1 || subjectId === null) {
-      return { ...base, view: "subjects" };
+      return { ...base, view: "subjects", needsReview: reviewFlag };
     }
     return { ...base, view: "subject", subjectId };
   }
@@ -88,6 +91,7 @@ export function parseRoute(pathname: string, search = ""): RouteState {
       ...base,
       view: "search",
       query: params.get("q") || "",
+      needsReview: reviewFlag,
     };
   }
 
@@ -102,7 +106,7 @@ export function buildRouteUrl(state: RouteState): string {
     case "daily":
       return state.date && DATE_RE.test(state.date) ? `/daily/${state.date}` : "/daily";
     case "subjects":
-      return "/subjects";
+      return state.needsReview ? "/subjects?review=1" : "/subjects";
     case "subject":
       return state.subjectId != null ? `/subjects/${state.subjectId}` : "/subjects";
     case "topic":
@@ -113,8 +117,11 @@ export function buildRouteUrl(state: RouteState): string {
       return `/study/${state.studyKind}/${state.studyId}${suffix}`;
     }
     case "search": {
-      const q = state.query;
-      return q.trim() ? `/search?q=${encodeURIComponent(q)}` : "/search";
+      const qs = new URLSearchParams();
+      if (state.query.trim()) qs.set("q", state.query);
+      if (state.needsReview) qs.set("review", "1");
+      const s = qs.toString();
+      return s ? `/search?${s}` : "/search";
     }
   }
 }
@@ -130,7 +137,7 @@ export function buildDocumentTitle(
     case "daily":
       return state.date ? `Muster · Daily (${state.date})` : "Muster · Daily Journal";
     case "subjects":
-      return "Muster · Subjects";
+      return state.needsReview ? "Muster · Needs Review" : "Muster · Subjects";
     case "subject":
       return labels.subjectName ? `Muster · ${labels.subjectName}` : "Muster · Subject";
     case "topic":
@@ -142,6 +149,7 @@ export function buildDocumentTitle(
         : `Muster · ${itemLabel}`;
     }
     case "search":
-      return state.query.trim() ? `Muster · Search: ${state.query.trim()}` : "Muster · Search";
+      if (state.query.trim()) return `Muster · Search: ${state.query.trim()}`;
+      return state.needsReview ? "Muster · Needs Review" : "Muster · Search";
   }
 }

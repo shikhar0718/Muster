@@ -23,7 +23,9 @@ export interface Subject {
   color: string;
   topic_count: number;
   concept_count: number;
+  learning_count?: number;
   log_count: number;
+  total_minutes?: number;
   last_learned_date?: string | null;
 }
 
@@ -40,6 +42,7 @@ export interface Topic {
   match_snippet?: string;
   concept_count: number;
   mastered_count: number;
+  learning_count?: number;
   resource_count: number;
   log_count: number;
   last_learned_date?: string | null;
@@ -141,15 +144,21 @@ export interface DashboardData {
     topics: number;
     concepts: number;
     mastered_concepts: number;
+    needs_review_concepts?: number;
     learning_days: number;
     logs: number;
+    streak_days?: number;
+    weekly_minutes?: number;
+    total_minutes?: number;
   };
   today_overview: DayOverview;
   recent_days: ActivityDay[];
+  review_concepts?: Concept[];
   recent_topics: Topic[];
 }
 
 export interface SearchResponse {
+  mastery?: string;
   topics: Topic[];
   concepts: Concept[];
   logs: DailyLog[];
@@ -184,6 +193,7 @@ export interface NavigateParams {
   studyId?: number | null;
   studyMode?: StudyMode;
   query?: string;
+  needsReview?: boolean;
   replace?: boolean;
 }
 

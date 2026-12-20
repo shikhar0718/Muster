@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 import sqlite3
 from pathlib import Path
@@ -547,20 +548,79 @@ class DailyLogsMixin:
                 "mastered_concepts": conn.execute(
                     "SELECT COUNT(*) FROM concepts WHERE mastery = 'mastered'"
                 ).fetchone()[0],
+                "needs_review_concepts": conn.execute(
+                    "SELECT COUNT(*) FROM concepts WHERE mastery = 'learning'"
+                ).fetchone()[0],
                 "resources": conn.execute("SELECT COUNT(*) FROM resources").fetchone()[0],
                 "logs": conn.execute("SELECT COUNT(*) FROM daily_logs").fetchone()[0],
-                "learning_days": conn.execute(
-                    """
-                    SELECT COUNT(*) FROM (
-                        SELECT learned_date AS activity_date FROM daily_logs
-                        UNION
-                        SELECT learned_date AS activity_date
-                        FROM concepts
-                        WHERE daily_log_id IS NULL AND learned_date != ''
-                    )
-                    """
-                ).fetchone()[0],
+                "total_minutes": int(
+                    conn.execute(
+                        "SELECT COALESCE(SUM(duration_minutes), 0) FROM daily_logs"
+                    ).fetchone()[0]
+                ),
             }
+            active_dates = {
+                str(r["activity_date"])
+                for r in conn.execute(
+                    """
+                    SELECT learned_date AS activity_date FROM daily_logs
+                    UNION
+                    SELECT learned_date AS activity_date
+                    FROM concepts
+                    WHERE daily_log_id IS NULL AND learned_date != ''
+                    """
+                ).fetchall()
+                if r["activity_date"]
+            }
+            stats["learning_days"] = len(active_dates)
+
+            anchor_iso = today or (max(active_dates) if active_dates else "")
+            streak_days = 0
+            if anchor_iso:
+                anchor_dt = dt.date.fromisoformat(anchor_iso)
+                cursor = anchor_dt
+                if today and anchor_iso not in active_dates:
+                    cursor = anchor_dt - dt.timedelta(days=1)
+                while cursor.isoformat() in active_dates:
+                    streak_days += 1
+                    cursor -= dt.timedelta(days=1)
+
+            weekly_minutes = 0
+            if anchor_iso:
+                week_start = (dt.date.fromisoformat(anchor_iso) - dt.timedelta(days=6)).isoformat()
+                weekly_minutes = int(
+                    conn.execute(
+                        """
+                        SELECT COALESCE(SUM(duration_minutes), 0)
+                        FROM daily_logs
+                        WHERE learned_date BETWEEN ? AND ?
+                        """,
+                        (week_start, anchor_iso),
+                    ).fetchone()[0]
+                )
+
+            stats["streak_days"] = streak_days
+            stats["weekly_minutes"] = weekly_minutes
+
+            review_concepts = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT
+                        c.*,
+                        t.name AS topic_name,
+                        t.subject_id,
+                        s.name AS subject_name,
+                        s.color AS subject_color
+                    FROM concepts c
+                    JOIN topics t ON t.id = c.topic_id
+                    JOIN subjects s ON s.id = t.subject_id
+                    WHERE c.mastery = 'learning'
+                    ORDER BY c.updated_at ASC, c.id ASC
+                    LIMIT 8
+                    """
+                ).fetchall()
+            ]
             recent_logs = [
                 dict(r)
                 for r in conn.execute(
@@ -606,6 +666,7 @@ class DailyLogsMixin:
             "today_overview": today_overview,
             "recent_logs": recent_logs,
             "recent_days": self.list_learning_days(limit=14),
+            "review_concepts": review_concepts,
             "subjects": self.list_subjects(),  # type: ignore[attr-defined]
             "recent_topics": self.list_topics()[:8],  # type: ignore[attr-defined]
         }

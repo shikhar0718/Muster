@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Clock, Pencil, Plus, Trash2 } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
+import { formatDurationMinutes } from "../lib/date";
 import { TopicCard } from "../components/common/Cards";
 import type { NavigateFn, Subject, SubjectDetail } from "../types";
 
@@ -22,6 +23,7 @@ export default function SubjectDetailView({
   onCreateTopic,
 }: SubjectDetailViewProps) {
   const [subject, setSubject] = useState<SubjectDetail | null>(null);
+  const [reviewOnly, setReviewOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -68,17 +70,36 @@ export default function SubjectDetailView({
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="h-4 w-4 rounded-full" style={{ backgroundColor: subject.color }} />
             <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-[#f3f1ec]">
               {subject.name}
             </h1>
+            {(subject.total_minutes ?? 0) > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-sand-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700 dark:bg-obsidian-800 dark:text-stone-300">
+                <Clock className="h-3 w-3 text-sage-600 dark:text-sage-400" />
+                {formatDurationMinutes(subject.total_minutes)}
+              </span>
+            )}
           </div>
           <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
             {subject.description || "No description"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {(subject.learning_count ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={() => setReviewOnly((prev) => !prev)}
+              className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                reviewOnly
+                  ? "bg-amber-600 text-white"
+                  : "border border-sand-200 bg-white text-stone-700 hover:bg-sand-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200"
+              }`}
+            >
+              Needs Review ({subject.learning_count})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onEditSubject(subject)}
@@ -108,13 +129,15 @@ export default function SubjectDetailView({
 
       {subject.topics.length > 0 ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {subject.topics.map((t) => (
-            <TopicCard
-              key={t.id}
-              topic={t}
-              onOpenTopic={(tid) => onNavigate("topic", { topicId: tid })}
-            />
-          ))}
+          {subject.topics
+            .filter((t) => !reviewOnly || (t.learning_count ?? 0) > 0)
+            .map((t) => (
+              <TopicCard
+                key={t.id}
+                topic={t}
+                onOpenTopic={(tid) => onNavigate("topic", { topicId: tid })}
+              />
+            ))}
         </div>
       ) : (
         <div className="rounded-2xl border border-dashed border-sand-300 bg-white p-12 text-center dark:border-obsidian-700 dark:bg-obsidian-900">

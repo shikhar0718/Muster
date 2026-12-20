@@ -53,6 +53,7 @@ export default function App() {
     studyId,
     studyMode,
     query: searchQuery,
+    needsReview,
   } = route;
 
   const [serverToday, setServerToday] = useState("");
@@ -268,6 +269,12 @@ export default function App() {
             ? "read"
             : prev.studyMode,
         query: params.query !== undefined ? params.query : prev.query,
+        needsReview:
+          params.needsReview !== undefined
+            ? params.needsReview
+            : nextView === prev.view
+            ? prev.needsReview
+            : false,
       };
 
       const leavesStudy =
@@ -534,6 +541,8 @@ export default function App() {
             <SubjectsView
               subjects={subjects}
               allTopics={allTopics}
+              needsReviewOnly={needsReview}
+              onToggleNeedsReview={(val) => navigate("subjects", { needsReview: val })}
               onOpenSubject={(sid) => navigate("subject", { subjectId: sid })}
               onCreateSubject={() => setModal({ type: "subject", existing: null })}
               onCreateTopic={() => setModal({ type: "topic", existing: null })}
@@ -581,6 +590,7 @@ export default function App() {
             <SearchView
               subjects={subjects}
               initialQuery={searchQuery}
+              initialNeedsReview={needsReview}
               onNavigate={navigate}
             />
           )}

@@ -184,6 +184,16 @@ class HTTPAndCLITests(BaseKBTestCase):
         status, dash = self._request("GET", "/api/dashboard")
         self.assertEqual(status, 200)
         self.assertEqual(dash["stats"]["topics"], 2)
+        self.assertEqual(dash["stats"]["streak_days"], 1)
+        self.assertIn("weekly_minutes", dash["stats"])
+
+        status, rev_topics = self._request("GET", "/api/topics?needs_review=true")
+        self.assertEqual(status, 200)
+        self.assertIn("topics", rev_topics)
+
+        status, rev_search = self._request("GET", "/api/search?mastery=learning")
+        self.assertEqual(status, 200)
+        self.assertIn("concepts", rev_search)
 
         status, days = self._request("GET", "/api/daily/days?month=2026-12")
         self.assertEqual(status, 200)

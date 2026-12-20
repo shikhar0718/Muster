@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from .config import VALID_RESOURCE_KINDS
+from .config import VALID_MASTERY, VALID_RESOURCE_KINDS
 from .exceptions import NotFoundError, ValidationError
 from .external_time import audit_now_iso as now_iso
 from .utils import build_fts_query, clean_snippet, escape_like, normalize_tags
@@ -18,6 +18,7 @@ class TopicsMixin:
         self,
         subject_id: int | None = None,
         tag: str | None = None,
+        needs_review: bool = False,
     ) -> list[dict[str, Any]]:
         query = """
             SELECT
@@ -26,6 +27,7 @@ class TopicsMixin:
                 s.color AS subject_color,
                 COUNT(DISTINCT c.id) AS concept_count,
                 COUNT(DISTINCT CASE WHEN c.mastery = 'mastered' THEN c.id END) AS mastered_count,
+                COUNT(DISTINCT CASE WHEN c.mastery = 'learning' THEN c.id END) AS learning_count,
                 COUNT(DISTINCT r.id) AS resource_count,
                 COUNT(DISTINCT l.id) AS log_count,
                 MAX(l.learned_date) AS last_learned_date
@@ -44,6 +46,10 @@ class TopicsMixin:
             escaped = escape_like(tag.strip())
             clauses.append("t.tags LIKE ? ESCAPE '\\'")
             params.append(f"%{escaped}%")
+        if needs_review:
+            clauses.append(
+                "EXISTS (SELECT 1 FROM concepts cx WHERE cx.topic_id = t.id AND cx.mastery = 'learning')"
+            )
         if clauses:
             query += " WHERE " + " AND ".join(clauses)
         query += " GROUP BY t.id ORDER BY t.updated_at DESC, t.name COLLATE NOCASE ASC"
@@ -78,13 +84,14 @@ class TopicsMixin:
         query: str,
         subject_id: int | None = None,
         include_content: bool = False,
+        needs_review: bool = False,
         *,
         _sync_disk: bool = True,
     ) -> list[dict[str, Any]]:
         """Search topics by name (ranked: exact > prefix > substring) and FTS5 content."""
         cleaned = (query or "").strip()
         if not cleaned:
-            return self.list_topics(subject_id=subject_id)
+            return self.list_topics(subject_id=subject_id, needs_review=needs_review)
 
         if include_content and _sync_disk:
             self.sync_notes_from_disk()  # type: ignore[attr-defined]
@@ -162,6 +169,10 @@ class TopicsMixin:
             if subject_id is not None:
                 where_parts.append("t.subject_id = ?")
                 where_params.append(subject_id)
+            if needs_review:
+                where_parts.append(
+                    "EXISTS (SELECT 1 FROM concepts cx WHERE cx.topic_id = t.id AND cx.mastery = 'learning')"
+                )
 
             sql = f"""
                 SELECT
@@ -170,6 +181,7 @@ class TopicsMixin:
                     s.color AS subject_color,
                     COUNT(DISTINCT c.id) AS concept_count,
                     COUNT(DISTINCT CASE WHEN c.mastery = 'mastered' THEN c.id END) AS mastered_count,
+                    COUNT(DISTINCT CASE WHEN c.mastery = 'learning' THEN c.id END) AS learning_count,
                     COUNT(DISTINCT r.id) AS resource_count,
                     COUNT(DISTINCT l.id) AS log_count,
                     MAX(l.learned_date) AS last_learned_date,
@@ -211,18 +223,77 @@ class TopicsMixin:
             item.pop("_fts_score", None)
         return results
 
-    def search_all(self, query: str) -> dict[str, Any]:
-        """Search across topics, concepts, subjects, and daily logs using FTS5 + disk sync."""
+    def search_all(self, query: str, mastery: str | None = None) -> dict[str, Any]:
+        """Search across topics, concepts, subjects, and daily logs using FTS5 + mastery filters."""
         cleaned = (query or "").strip()
-        if not cleaned:
+        clean_mastery = (mastery or "").strip().lower()
+        if clean_mastery and clean_mastery not in VALID_MASTERY:
+            raise ValidationError(
+                f"Invalid mastery filter '{mastery}'. Must be one of: {', '.join(VALID_MASTERY)}."
+            )
+
+        if not cleaned and not clean_mastery:
             return {"query": "", "topics": [], "concepts": [], "logs": [], "subjects": []}
 
         self.sync_notes_from_disk()  # type: ignore[attr-defined]
 
+        if not cleaned and clean_mastery:
+            with self._connect() as conn:  # type: ignore[attr-defined]
+                topics_by_mastery = self.list_topics(needs_review=(clean_mastery == "learning"))
+                if clean_mastery != "learning":
+                    mastery_topic_ids = {
+                        r["topic_id"]
+                        for r in conn.execute(
+                            "SELECT DISTINCT topic_id FROM concepts WHERE mastery = ?",
+                            (clean_mastery,),
+                        ).fetchall()
+                    }
+                    topics_by_mastery = [t for t in self.list_topics() if t["id"] in mastery_topic_ids]
+                concepts = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT
+                            c.*,
+                            t.name AS topic_name,
+                            t.subject_id,
+                            s.name AS subject_name,
+                            s.color AS subject_color
+                        FROM concepts c
+                        JOIN topics t ON t.id = c.topic_id
+                        JOIN subjects s ON s.id = t.subject_id
+                        WHERE c.mastery = ?
+                        ORDER BY c.updated_at ASC, c.title COLLATE NOCASE ASC
+                        LIMIT 100
+                        """,
+                        (clean_mastery,),
+                    ).fetchall()
+                ]
+            return {
+                "query": "",
+                "mastery": clean_mastery,
+                "topics": topics_by_mastery,
+                "related_topics_by_content": [],
+                "concepts": concepts,
+                "logs": [],
+                "subjects": [],
+            }
+
         like_any = f"%{escape_like(cleaned)}%"
         fts_query = build_fts_query(cleaned)
-        topics_by_name = self.search_topics(cleaned, include_content=False, _sync_disk=False)
-        topics_expanded = self.search_topics(cleaned, include_content=True, _sync_disk=False)
+        needs_rev = clean_mastery == "learning"
+        topics_by_name = self.search_topics(
+            cleaned,
+            include_content=False,
+            needs_review=needs_rev,
+            _sync_disk=False,
+        )
+        topics_expanded = self.search_topics(
+            cleaned,
+            include_content=True,
+            needs_review=needs_rev,
+            _sync_disk=False,
+        )
         seen_topic_ids = {t["id"] for t in topics_by_name}
         extra_topics = [t for t in topics_expanded if t["id"] not in seen_topic_ids]
 
@@ -262,15 +333,18 @@ class TopicsMixin:
             )
 
             c_like = (
-                "c.title LIKE ? ESCAPE '\\' OR c.explanation LIKE ? ESCAPE '\\' "
-                "OR c.example LIKE ? ESCAPE '\\' OR c.study_markdown LIKE ? ESCAPE '\\'"
+                "(c.title LIKE ? ESCAPE '\\' OR c.explanation LIKE ? ESCAPE '\\' "
+                "OR c.example LIKE ? ESCAPE '\\' OR c.study_markdown LIKE ? ESCAPE '\\')"
             )
             c_where = (
                 f"(c.id IN ({','.join('?' for _ in concept_fts)}) OR {c_like})"
                 if concept_fts
                 else c_like
             )
-            c_params = [like_any, *concept_fts.keys(), like_any, like_any, like_any, like_any]
+            c_params: list[Any] = [like_any, *concept_fts.keys(), like_any, like_any, like_any, like_any]
+            if clean_mastery:
+                c_where = f"({c_where}) AND c.mastery = ?"
+                c_params.append(clean_mastery)
             concepts = [
                 dict(r)
                 for r in conn.execute(

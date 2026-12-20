@@ -21,7 +21,14 @@ class SubjectsMixin:
                     s.*,
                     COUNT(DISTINCT t.id) AS topic_count,
                     COUNT(DISTINCT c.id) AS concept_count,
+                    COUNT(DISTINCT CASE WHEN c.mastery = 'learning' THEN c.id END) AS learning_count,
                     COUNT(DISTINCT l.id) AS log_count,
+                    (
+                        SELECT COALESCE(SUM(dl.duration_minutes), 0)
+                        FROM daily_logs dl
+                        JOIN topics tx ON tx.id = dl.topic_id
+                        WHERE tx.subject_id = s.id
+                    ) AS total_minutes,
                     MAX(l.learned_date) AS last_learned_date
                 FROM subjects s
                 LEFT JOIN topics t ON t.subject_id = s.id
@@ -41,7 +48,14 @@ class SubjectsMixin:
                     s.*,
                     COUNT(DISTINCT t.id) AS topic_count,
                     COUNT(DISTINCT c.id) AS concept_count,
+                    COUNT(DISTINCT CASE WHEN c.mastery = 'learning' THEN c.id END) AS learning_count,
                     COUNT(DISTINCT l.id) AS log_count,
+                    (
+                        SELECT COALESCE(SUM(dl.duration_minutes), 0)
+                        FROM daily_logs dl
+                        JOIN topics tx ON tx.id = dl.topic_id
+                        WHERE tx.subject_id = s.id
+                    ) AS total_minutes,
                     MAX(l.learned_date) AS last_learned_date
                 FROM subjects s
                 LEFT JOIN topics t ON t.subject_id = s.id

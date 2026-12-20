@@ -55,3 +55,12 @@ export function parseOptionalDurationMinutes(raw: string): ParsedDurationResult 
   }
   return { valid: true, value: parsed };
 }
+
+/** Format total study minutes concisely as e.g. "0m", "45m", or "2h 15m". */
+export function formatDurationMinutes(totalMinutes?: number | null): string {
+  const mins = Math.max(0, Math.round(totalMinutes || 0));
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem === 0 ? `${hours}h` : `${hours}h ${rem}m`;
+}

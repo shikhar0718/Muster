@@ -8,17 +8,20 @@ import type { NavigateFn, SearchResponse, Subject, Topic } from "../types";
 export interface SearchViewProps {
   subjects: Subject[];
   initialQuery?: string;
+  initialNeedsReview?: boolean;
   onNavigate: NavigateFn;
 }
 
 export default function SearchView({
   subjects,
   initialQuery = "",
+  initialNeedsReview = false,
   onNavigate,
 }: SearchViewProps) {
   const [query, setQuery] = useState(initialQuery);
   const [subjectFilter, setSubjectFilter] = useState<number | null>(null);
   const [includeContent, setIncludeContent] = useState(false);
+  const [needsReview, setNeedsReview] = useState(initialNeedsReview);
   const [topicResults, setTopicResults] = useState<Topic[]>([]);
   const [unified, setUnified] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -27,6 +30,10 @@ export default function SearchView({
   useEffect(() => {
     setQuery(initialQuery);
   }, [initialQuery]);
+
+  useEffect(() => {
+    setNeedsReview(initialNeedsReview);
+  }, [initialNeedsReview]);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,18 +45,24 @@ export default function SearchView({
         params.set("q", query.trim());
         if (subjectFilter !== null) params.set("subject_id", String(subjectFilter));
         if (includeContent) params.set("include_content", "true");
+        if (needsReview) params.set("needs_review", "true");
+
+        const unifiedParams = new URLSearchParams();
+        if (query.trim()) unifiedParams.set("q", query.trim());
+        if (needsReview) unifiedParams.set("mastery", "learning");
+        const shouldFetchUnified = Boolean(query.trim() || needsReview);
 
         const [tRes, allRes] = await Promise.all([
           api<{ topics?: Topic[] }>(`/api/topics/search?${params.toString()}`),
-          query.trim()
-            ? api<SearchResponse>(`/api/search?q=${encodeURIComponent(query.trim())}`)
+          shouldFetchUnified
+            ? api<SearchResponse>(`/api/search?${unifiedParams.toString()}`)
             : Promise.resolve(null),
         ]);
         if (!cancelled) {
           setTopicResults(tRes.topics || []);
           setUnified(allRes);
-          if (query !== initialQuery) {
-            onNavigate("search", { query, replace: true });
+          if (query !== initialQuery || needsReview !== initialNeedsReview) {
+            onNavigate("search", { query, needsReview, replace: true });
           }
         }
       } catch (err) {
@@ -66,7 +79,7 @@ export default function SearchView({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, subjectFilter, includeContent]);
+  }, [query, subjectFilter, includeContent, needsReview, initialQuery, initialNeedsReview, onNavigate]);
 
   return (
     <div className="space-y-5">
@@ -98,15 +111,26 @@ export default function SearchView({
             </div>
           </div>
 
-          <label className="flex h-10 cursor-pointer items-center gap-2 text-sm text-stone-700 dark:text-stone-300">
-            <input
-              type="checkbox"
-              checked={includeContent}
-              onChange={(e) => setIncludeContent(e.target.checked)}
-              className="h-4 w-4 rounded border-sand-300 accent-sage-600"
-            />
-            Also search inside concepts, study `.md` files, tags &amp; notes
-          </label>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-5">
+            <label className="flex h-10 cursor-pointer items-center gap-2 text-sm text-stone-700 dark:text-stone-300">
+              <input
+                type="checkbox"
+                checked={includeContent}
+                onChange={(e) => setIncludeContent(e.target.checked)}
+                className="h-4 w-4 rounded border-sand-300 accent-sage-600"
+              />
+              Search notes &amp; `.md`
+            </label>
+            <label className="flex h-10 cursor-pointer items-center gap-2 text-sm font-medium text-amber-800 dark:text-amber-300">
+              <input
+                type="checkbox"
+                checked={needsReview}
+                onChange={(e) => setNeedsReview(e.target.checked)}
+                className="h-4 w-4 rounded border-amber-300 accent-amber-600"
+              />
+              Needs Review only (learning)
+            </label>
+          </div>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">

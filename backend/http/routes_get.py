@@ -37,14 +37,24 @@ def dispatch_get(handler: KBHandlerBase, kb: KnowledgeBase, path: str, qs: dict[
 
     if path == "/api/topics":
         subj_id = parse_int(arg("subject_id"), "subject_id")
-        handler.send_json(HTTPStatus.OK, {"topics": kb.list_topics(subject_id=subj_id, tag=arg("tag"))})
+        needs_review = (arg("needs_review") or "").lower() in ("1", "true", "yes")
+        handler.send_json(
+            HTTPStatus.OK,
+            {"topics": kb.list_topics(subject_id=subj_id, tag=arg("tag"), needs_review=needs_review)},
+        )
         return
 
     if path == "/api/topics/search":
         q = arg("q") or ""
         subj_id = parse_int(arg("subject_id"), "subject_id")
         include_content = (arg("include_content") or "").lower() in ("1", "true", "yes")
-        results = kb.search_topics(q, subject_id=subj_id, include_content=include_content)
+        needs_review = (arg("needs_review") or "").lower() in ("1", "true", "yes")
+        results = kb.search_topics(
+            q,
+            subject_id=subj_id,
+            include_content=include_content,
+            needs_review=needs_review,
+        )
         handler.send_json(HTTPStatus.OK, {"query": q, "topics": results})
         return
 
@@ -85,7 +95,7 @@ def dispatch_get(handler: KBHandlerBase, kb: KnowledgeBase, path: str, qs: dict[
         return
 
     if path == "/api/search":
-        handler.send_json(HTTPStatus.OK, kb.search_all(arg("q") or ""))
+        handler.send_json(HTTPStatus.OK, kb.search_all(arg("q") or "", mastery=arg("mastery")))
         return
 
     if path == "/api/export/json":

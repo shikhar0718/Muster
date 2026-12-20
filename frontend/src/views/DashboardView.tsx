@@ -4,13 +4,15 @@ import {
   BookOpen,
   CalendarDays,
   CheckCircle2,
+  Clock,
   Flame,
   FolderKanban,
+  Layers,
   Plus,
 } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
-import { formatActivitySummary, formatDisplayDate } from "../lib/date";
-import { DailyLogCard, StandaloneConceptsList } from "../components/common/Cards";
+import { formatActivitySummary, formatDisplayDate, formatDurationMinutes } from "../lib/date";
+import { DailyLogCard, MasteryBadge, StandaloneConceptsList } from "../components/common/Cards";
 import ActivityHeatmap from "./dashboard/ActivityHeatmap";
 import DashboardEmptyState from "./dashboard/DashboardEmptyState";
 import type { ActivityDay, DashboardData, LogModalDefaults, NavigateFn } from "../types";
@@ -88,6 +90,7 @@ export default function DashboardView({
     time_verified: timeVerified = Boolean(today),
     today_overview: todayOverview,
     recent_days: recentDays,
+    review_concepts: reviewConcepts = [],
     recent_topics: recentTopics,
   } = data;
 
@@ -194,6 +197,65 @@ export default function DashboardView({
         ))}
       </div>
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => onNavigate("daily", { date: fallbackDay })}
+          className="flex items-center justify-between rounded-2xl border border-sand-200 bg-white px-4 py-3 text-left shadow-xs transition hover:border-sage-400 dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-sage-500/70"
+        >
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+              Current Study Streak
+            </div>
+            <div className="mt-0.5 text-lg font-extrabold text-stone-900 dark:text-[#f3f1ec]">
+              {stats.streak_days ?? 0} {(stats.streak_days ?? 0) === 1 ? "day" : "days"}
+            </div>
+          </div>
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300">
+            <Flame className="h-4.5 w-4.5" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate("daily", { date: fallbackDay })}
+          className="flex items-center justify-between rounded-2xl border border-sand-200 bg-white px-4 py-3 text-left shadow-xs transition hover:border-sage-400 dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-sage-500/70"
+        >
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+              Last 7 Days Focus
+            </div>
+            <div className="mt-0.5 text-lg font-extrabold text-stone-900 dark:text-[#f3f1ec]">
+              {formatDurationMinutes(stats.weekly_minutes)}
+              <span className="ml-2 text-xs font-medium text-stone-500 dark:text-stone-400">
+                ({formatDurationMinutes(stats.total_minutes)} total)
+              </span>
+            </div>
+          </div>
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sage-100 text-sage-700 dark:bg-sage-800/70 dark:text-sage-300">
+            <Clock className="h-4.5 w-4.5" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate("search", { query: "", needsReview: true })}
+          className="flex items-center justify-between rounded-2xl border border-sand-200 bg-white px-4 py-3 text-left shadow-xs transition hover:border-sage-400 dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-sage-500/70"
+        >
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+              Needs Review (Learning)
+            </div>
+            <div className="mt-0.5 text-lg font-extrabold text-stone-900 dark:text-[#f3f1ec]">
+              {stats.needs_review_concepts ?? 0} concepts
+            </div>
+          </div>
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sand-100 text-sand-700 dark:bg-obsidian-800 dark:text-amber-300">
+            <Layers className="h-4.5 w-4.5" />
+          </span>
+        </button>
+      </div>
+
       <ActivityHeatmap
         today={today}
         anchorDate={recentDays[0]?.date}
@@ -275,6 +337,63 @@ export default function DashboardView({
           </div>
         )}
       </div>
+
+      {reviewConcepts.length > 0 && (
+        <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-stone-900 dark:text-[#f3f1ec]">
+                Concepts Needing Review
+              </h2>
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                Concepts currently marked as <span className="font-semibold">learning</span>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate("search", { query: "", needsReview: true })}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-sage-700 hover:underline dark:text-sage-300"
+            >
+              View All <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {reviewConcepts.slice(0, 4).map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() =>
+                  onNavigate("study", {
+                    studyKind: "concept",
+                    studyId: c.id,
+                    topicId: c.topic_id,
+                    studyMode: c.note_file || c.study_markdown ? "read" : "edit",
+                  })
+                }
+                className="flex flex-col justify-between rounded-xl border border-sand-200 bg-sand-50/70 p-3 text-left transition hover:border-sage-400 hover:bg-sage-50/60 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:hover:border-sage-500/60"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="truncate rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
+                      style={{ backgroundColor: c.subject_color }}
+                    >
+                      {c.subject_name}
+                    </span>
+                    <MasteryBadge mastery={c.mastery} />
+                  </div>
+                  <div className="mt-2 line-clamp-1 text-sm font-bold text-stone-900 dark:text-[#f3f1ec]">
+                    {c.title}
+                  </div>
+                  <div className="mt-0.5 truncate text-xs text-stone-500 dark:text-stone-400">
+                    {c.topic_name}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
