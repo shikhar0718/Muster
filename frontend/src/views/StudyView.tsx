@@ -40,6 +40,7 @@ export interface StudyViewProps {
   onNavigate: NavigateFn;
   onRefresh: () => void;
   showToast: ShowToastFn;
+  onDocTitleChange?: (title: string) => void;
 }
 
 export default function StudyView({
@@ -50,6 +51,7 @@ export default function StudyView({
   onNavigate,
   onRefresh,
   showToast,
+  onDocTitleChange,
 }: StudyViewProps) {
   const [doc, setDoc] = useState<StudyDocument | null>(null);
   const [draft, setDraft] = useState("");
@@ -92,6 +94,10 @@ export default function StudyView({
   useEffect(() => {
     loadDoc();
   }, [loadDoc]);
+
+  useEffect(() => {
+    onDocTitleChange?.(doc?.title || "");
+  }, [doc?.title, onDocTitleChange]);
 
   const headings = useMemo(() => extractMarkdownHeadings(doc?.content || ""), [doc?.content]);
 

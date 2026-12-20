@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WifiOff } from "lucide-react";
 import { api, apiUrl, errorMessage } from "./lib/api";
+import {
+  buildDocumentTitle,
+  buildRouteUrl,
+  parseRoute,
+  type RouteState,
+} from "./lib/routes";
 import BootErrorCard from "./components/layout/BootErrorCard";
 import Sidebar from "./components/layout/Sidebar";
 import ToastContainer from "./components/layout/ToastContainer";
@@ -20,8 +26,6 @@ import type {
   NavigateFn,
   NavigateParams,
   ShowToastFn,
-  StudyKind,
-  StudyMode,
   Subject,
   ThemeMode,
   TimeInfoResponse,
@@ -31,15 +35,25 @@ import type {
 } from "./types";
 
 export default function App() {
-  const [view, setView] = useState<ViewName>("dashboard");
-  const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
-  const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
+  const [route, setRoute] = useState<RouteState>(() =>
+    parseRoute(window.location.pathname, window.location.search)
+  );
+  const routeRef = useRef<RouteState>(route);
+  routeRef.current = route;
+
+  const {
+    view,
+    subjectId: selectedSubjectId,
+    topicId: selectedTopicId,
+    date: selectedDate,
+    studyKind,
+    studyId,
+    studyMode,
+    query: searchQuery,
+  } = route;
+
   const [serverToday, setServerToday] = useState("");
-  const [selectedDate, setSelectedDate] = useState("");
-  const [studyKind, setStudyKind] = useState<StudyKind>("concept");
-  const [studyId, setStudyId] = useState<number | null>(null);
-  const [studyMode, setStudyMode] = useState<StudyMode>("read");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [studyTitle, setStudyTitle] = useState("");
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [allTopics, setAllTopics] = useState<Topic[]>([]);
@@ -77,12 +91,28 @@ export default function App() {
       if (verifiedToday) {
         setServerToday((prevToday) => {
           if (prevToday && prevToday !== verifiedToday) {
-            setSelectedDate((prevDate) => (prevDate === prevToday ? verifiedToday : prevDate));
+            setRoute((prev) => {
+              if (prev.date !== prevToday) return prev;
+              const next = { ...prev, date: verifiedToday };
+              routeRef.current = next;
+              if (prev.view === "daily") {
+                window.history.replaceState(next, "", buildRouteUrl(next));
+              }
+              return next;
+            });
             setRefreshKey((k) => k + 1);
           }
           return verifiedToday;
         });
-        setSelectedDate((prev) => prev || verifiedToday);
+        setRoute((prev) => {
+          if (prev.date) return prev;
+          const next = { ...prev, date: verifiedToday };
+          routeRef.current = next;
+          if (prev.view === "daily") {
+            window.history.replaceState(next, "", buildRouteUrl(next));
+          }
+          return next;
+        });
       }
       setTimeError("");
     } catch (err) {
@@ -158,16 +188,88 @@ export default function App() {
   }, []);
 
   const navigate = useCallback<NavigateFn>((nextView: ViewName, params: NavigateParams = {}) => {
-    setView(nextView);
-    if (params.subjectId !== undefined) setSelectedSubjectId(params.subjectId);
-    if (params.topicId !== undefined) setSelectedTopicId(params.topicId);
-    if (params.date !== undefined) setSelectedDate(params.date);
-    if (params.studyKind !== undefined) setStudyKind(params.studyKind);
-    if (params.studyId !== undefined) setStudyId(params.studyId);
-    if (params.studyMode !== undefined) setStudyMode(params.studyMode);
-    if (params.query !== undefined) setSearchQuery(params.query);
+    const prev = routeRef.current;
+    const isNewStudyTarget =
+      nextView === "study" &&
+      ((params.studyKind !== undefined && params.studyKind !== prev.studyKind) ||
+        (params.studyId !== undefined && params.studyId !== prev.studyId));
+
+    const next: RouteState = {
+      view: nextView,
+      subjectId: params.subjectId !== undefined ? params.subjectId : prev.subjectId,
+      topicId: params.topicId !== undefined ? params.topicId : prev.topicId,
+      date: params.date !== undefined ? params.date : prev.date,
+      studyKind: params.studyKind !== undefined ? params.studyKind : prev.studyKind,
+      studyId: params.studyId !== undefined ? params.studyId : prev.studyId,
+      studyMode:
+        params.studyMode !== undefined
+          ? params.studyMode
+          : isNewStudyTarget
+          ? "read"
+          : prev.studyMode,
+      query: params.query !== undefined ? params.query : prev.query,
+    };
+
+    if (nextView !== "study" || isNewStudyTarget) {
+      setStudyTitle("");
+    }
+
+    routeRef.current = next;
+    setRoute(next);
     setMobileMenuOpen(false);
+
+    const nextUrl = buildRouteUrl(next);
+    const currentUrl = window.location.pathname + window.location.search;
+    if (nextUrl !== currentUrl) {
+      if (params.replace) {
+        window.history.replaceState(next, "", nextUrl);
+      } else {
+        window.history.pushState(next, "", nextUrl);
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    const normalized = buildRouteUrl(routeRef.current);
+    const current = window.location.pathname + window.location.search;
+    if (normalized !== current) {
+      window.history.replaceState(routeRef.current, "", normalized);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const parsed = parseRoute(window.location.pathname, window.location.search);
+      const next: RouteState = {
+        ...parsed,
+        date: parsed.date || routeRef.current.date || serverToday,
+      };
+      routeRef.current = next;
+      setRoute(next);
+      if (next.view !== "study") {
+        setStudyTitle("");
+      }
+      setMobileMenuOpen(false);
+      setModal(null);
+      setCmdOpen(false);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [serverToday]);
+
+  useEffect(() => {
+    const subjectName = subjects.find((s) => s.id === route.subjectId)?.name;
+    const topicName = allTopics.find((t) => t.id === route.topicId)?.name;
+    const fallbackStudyTitle =
+      route.view === "study" && route.studyKind === "topic" && route.studyId != null
+        ? allTopics.find((t) => t.id === route.studyId)?.name
+        : undefined;
+    document.title = buildDocumentTitle(route, {
+      subjectName,
+      topicName,
+      studyTitle: studyTitle || fallbackStudyTitle,
+    });
+  }, [route, subjects, allTopics, studyTitle]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -355,10 +457,11 @@ export default function App() {
               studyKind={studyKind}
               studyId={studyId}
               studyMode={studyMode}
-              onChangeMode={setStudyMode}
+              onChangeMode={(mode) => navigate("study", { studyMode: mode })}
               onNavigate={navigate}
               onRefresh={bumpRefresh}
               showToast={showToast}
+              onDocTitleChange={setStudyTitle}
             />
           ) : (
             <SearchView
@@ -381,7 +484,16 @@ export default function App() {
         onClose={() => setModal(null)}
         onRefresh={bumpRefresh}
         onNavigate={navigate}
-        onSelectDate={setSelectedDate}
+        onSelectDate={(d) => {
+          setRoute((prev) => {
+            const next = { ...prev, date: d };
+            routeRef.current = next;
+            if (prev.view === "daily") {
+              window.history.replaceState(next, "", buildRouteUrl(next));
+            }
+            return next;
+          });
+        }}
         showToast={showToast}
       />
 

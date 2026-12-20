@@ -184,6 +184,7 @@ export interface NavigateParams {
   studyId?: number | null;
   studyMode?: StudyMode;
   query?: string;
+  replace?: boolean;
 }
 
 export type NavigateFn = (nextView: ViewName, params?: NavigateParams) => void;

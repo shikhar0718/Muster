@@ -125,15 +125,18 @@ class KBHandlerBase(BaseHTTPRequestHandler):
             raise ValidationError("JSON body must be an object.")
         return parsed
 
-    def serve_static(self, rel_path: str) -> None:
+    def serve_static(self, rel_path: str, spa_fallback: bool = True) -> None:
         clean_rel = rel_path.lstrip("/\\")
+        web_root = self.web_dir.resolve()
         target = (self.web_dir / clean_rel).resolve()
         try:
-            target.relative_to(self.web_dir.resolve())
+            target.relative_to(web_root)
         except ValueError:
             self.send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
             return
         if not target.is_file():
+            is_asset_request = clean_rel == "assets" or clean_rel.startswith(("assets/", "assets\\"))
+            has_extension = bool(Path(clean_rel).suffix)
             if clean_rel == "index.html":
                 self.send_json(
                     HTTPStatus.SERVICE_UNAVAILABLE,
@@ -142,8 +145,20 @@ class KBHandlerBase(BaseHTTPRequestHandler):
                     },
                 )
                 return
-            self.send_json(HTTPStatus.NOT_FOUND, {"error": "File not found"})
-            return
+            if spa_fallback and not is_asset_request and not has_extension:
+                index_target = (self.web_dir / "index.html").resolve()
+                if not index_target.is_file():
+                    self.send_json(
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        {
+                            "error": "Frontend bundle not found. Build it with: cd frontend && npm install && npm run build"
+                        },
+                    )
+                    return
+                target = index_target
+            else:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "File not found"})
+                return
         content_type, _ = mimetypes.guess_type(str(target))
         if target.suffix == ".js":
             content_type = "application/javascript; charset=utf-8"

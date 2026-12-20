@@ -71,6 +71,14 @@ class HTTPAndCLITests(BaseKBTestCase):
         status, _ = self._request("GET", "/../kb_core.py")
         self.assertIn(status, (403, 404))
 
+        for spa_route in ("/daily/2026-12-19", "/subjects/1", "/topics/1", "/study/concept/1", "/search"):
+            spa_status, spa_html = self._request("GET", spa_route)
+            self.assertEqual(spa_status, 200)
+            self.assertIn("My Knowledge Base", spa_html)
+
+        missing_asset_status, _ = self._request("GET", "/assets/nonexistent-bundle.js")
+        self.assertEqual(missing_asset_status, 404)
+
         status, time_res = self._request("GET", "/api/time")
         self.assertEqual(status, 200)
         self.assertEqual(time_res["today"], "2026-12-19")

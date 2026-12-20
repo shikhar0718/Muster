@@ -48,6 +48,9 @@ export default function SearchView({
         if (!cancelled) {
           setTopicResults(tRes.topics || []);
           setUnified(allRes);
+          if (query !== initialQuery) {
+            onNavigate("search", { query, replace: true });
+          }
         }
       } catch (err) {
         if (!cancelled) {
