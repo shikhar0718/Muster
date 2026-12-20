@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import MarkdownRenderer, {
+  extractMarkdownHeadings,
+  stripInlineMarkdown,
+} from "../components/common/MarkdownRenderer";
+import StudyView from "../views/StudyView";
+
+describe("Markdown rendering, TOC extraction, and unsaved editor guard", () => {
+  it("strips Markdown/LaTeX delimiters cleanly for TOC headings and ignores fenced code", () => {
+    expect(stripInlineMarkdown("**Binary** Search with `O(log n)` & [Guide](https://ex.com) #")).toBe(
+      "Binary Search with O(log n) & Guide"
+    );
+
+    const md = [
+      "# Matrix $A$ Eigenvalues",
+      "```python",
+      "# comment inside code block",
+      "x = 1",
+      "```",
+      "## **Step 1**: [Overview](https://example.com) & `code`",
+    ].join("\n");
+
+    const headings = extractMarkdownHeadings(md);
+    expect(headings).toEqual([
+      { level: 1, text: "Matrix A Eigenvalues", id: "sec-1-matrix-a-eigenvalues" },
+      { level: 2, text: "Step 1: Overview & code", id: "sec-2-step-1-overview-code" },
+    ]);
+  });
+
+  it("renders KaTeX math, syntax-highlighted code, safe local images, and blocks javascript: URLs", () => {
+    const md = [
+      "For matrix $A$, vector $v \\neq 0$.",
+      "",
+      "```python",
+      "def solve(x):",
+      "    return x + 1",
+      "```",
+      "",
+      "![PCA diagram](/api/notes/assets/Math/pca.png)",
+      "",
+      "[Evil Link](javascript:alert(1))",
+    ].join("\n");
+
+    const { container } = render(<MarkdownRenderer content={md} />);
+
+    expect(container.querySelector(".katex")).not.toBeNull();
+    expect(container.querySelector("code.hljs")).not.toBeNull();
+
+    const img = screen.getByRole("img", { name: "PCA diagram" });
+    expect(img).toHaveAttribute("src", "/api/notes/assets/Math/pca.png");
+
+    expect(screen.queryByRole("link", { name: "Evil Link" })).not.toBeInTheDocument();
+    expect(screen.getByText("Evil Link")).toBeInTheDocument();
+  });
+
+  it("tracks dirty state in StudyView editor and triggers onUnsavedChange", async () => {
+    const user = userEvent.setup();
+    const onUnsavedChange = vi.fn();
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          id: 3,
+          topic_id: 10,
+          subject_id: 1,
+          subject_name: "Math",
+          subject_color: "#2f6b5d",
+          topic_name: "Linear Algebra",
+          title: "Eigenvalues",
+          note_file: "Math/Linear Algebra/eigenvalues.md",
+          abs_path: "/tmp/notes/Math/Linear Algebra/eigenvalues.md",
+          content: "# Eigenvalues\nInitial saved note.",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    render(
+      <StudyView
+        studyKind="concept"
+        studyId={3}
+        studyMode="edit"
+        onChangeMode={vi.fn()}
+        onNavigate={vi.fn()}
+        onRefresh={vi.fn()}
+        showToast={vi.fn()}
+        onUnsavedChange={onUnsavedChange}
+      />
+    );
+
+    const textarea = await screen.findByPlaceholderText(/Write your detailed study notes/i);
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+
+    await user.type(textarea, "\nExtra unsaved line");
+
+    expect(screen.getAllByText("Unsaved changes").length).toBeGreaterThan(0);
+    const lastArg = onUnsavedChange.mock.calls.at(-1)?.[0];
+    expect(lastArg).not.toBeNull();
+    expect(lastArg?.label).toContain("Eigenvalues");
+  });
+});
