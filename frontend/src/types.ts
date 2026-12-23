@@ -16,6 +16,24 @@ export type ViewName =
 export type StudyKind = "concept" | "topic";
 export type StudyMode = "read" | "edit";
 
+export type HighlightTargetType = "topic" | "concept";
+export type HighlightColor = "amber" | "sage" | "sky" | "rose";
+
+export interface NoteHighlight {
+  id: number;
+  target_type: HighlightTargetType;
+  target_id: number;
+  quote_text: string;
+  prefix_context: string;
+  suffix_context: string;
+  start_offset: number;
+  end_offset: number;
+  color: HighlightColor;
+  note: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Subject {
   id: number;
   name: string;
@@ -39,6 +57,7 @@ export interface Topic {
   tags?: string;
   notes?: string;
   note_file?: string | null;
+  highlights?: NoteHighlight[];
   match_snippet?: string;
   concept_count: number;
   mastered_count: number;
@@ -62,6 +81,7 @@ export interface Concept {
   note_file?: string | null;
   study_markdown?: string;
   has_markdown?: boolean;
+  highlights?: NoteHighlight[];
   log_date?: string | null;
   topic_name?: string;
   subject_name?: string;
@@ -178,6 +198,7 @@ export interface StudyDocument {
   note_file?: string | null;
   abs_path?: string | null;
   content: string;
+  highlights?: NoteHighlight[];
 }
 
 export interface TimeInfoResponse {

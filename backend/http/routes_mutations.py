@@ -12,6 +12,16 @@ from ..knowledge_base import KnowledgeBase
 from .base import KBHandlerBase, open_local_markdown_file, parse_int
 
 
+def _parse_optional_offset(value: Any, field: str, default: int | None = None) -> int | None:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        raise ValidationError(f"Invalid integer for '{field}': {value}")
+    if isinstance(value, int):
+        return value
+    return parse_int(str(value), field)
+
+
 def _try_save_markdown(handler: KBHandlerBase, kb: KnowledgeBase, path: str, body: dict[str, Any]) -> bool:
     if m := re.fullmatch(r"/api/(topics|concepts)/(\d+)/markdown", path):
         entity, raw_id = m.group(1), int(m.group(2))
@@ -90,6 +100,24 @@ def dispatch_post(
         return
 
     if _try_open_markdown(handler, kb, path) or _try_save_markdown(handler, kb, path, body):
+        return
+
+    if m := re.fullmatch(r"/api/(topics|concepts)/(\d+)/highlights", path):
+        target_type = "topic" if m.group(1) == "topics" else "concept"
+        start_offset = _parse_optional_offset(body.get("start_offset"), "start_offset", default=-1)
+        end_offset = _parse_optional_offset(body.get("end_offset"), "end_offset", default=-1)
+        created = kb.create_highlight(
+            target_type=target_type,
+            target_id=int(m.group(2)),
+            quote_text=str(body.get("quote_text") or ""),
+            prefix_context=str(body.get("prefix_context") or ""),
+            suffix_context=str(body.get("suffix_context") or ""),
+            start_offset=-1 if start_offset is None else start_offset,
+            end_offset=-1 if end_offset is None else end_offset,
+            color=str(body.get("color") or "amber"),
+            note=str(body.get("note") or ""),
+        )
+        handler.send_json(HTTPStatus.CREATED, created)
         return
 
     if m := re.fullmatch(r"/api/topics/(\d+)/concepts", path):
@@ -242,6 +270,27 @@ def dispatch_patch(handler: KBHandlerBase, kb: KnowledgeBase, path: str, body: d
         handler.send_json(HTTPStatus.OK, updated)
         return
 
+    if m := re.fullmatch(r"/api/highlights/(\d+)", path):
+        start_offset = (
+            _parse_optional_offset(body.get("start_offset"), "start_offset")
+            if "start_offset" in body
+            else None
+        )
+        end_offset = (
+            _parse_optional_offset(body.get("end_offset"), "end_offset")
+            if "end_offset" in body
+            else None
+        )
+        updated = kb.update_highlight(
+            int(m.group(1)),
+            color=body.get("color"),
+            note=body.get("note"),
+            start_offset=start_offset,
+            end_offset=end_offset,
+        )
+        handler.send_json(HTTPStatus.OK, updated)
+        return
+
     handler.send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown endpoint: {path}"})
 
 
@@ -274,6 +323,11 @@ def dispatch_delete(handler: KBHandlerBase, kb: KnowledgeBase, path: str) -> Non
 
     if m := re.fullmatch(r"/api/daily/(\d+)", path):
         kb.delete_daily_log(int(m.group(1)))
+        handler.send_json(HTTPStatus.OK, {"deleted": True})
+        return
+
+    if m := re.fullmatch(r"/api/highlights/(\d+)", path):
+        kb.delete_highlight(int(m.group(1)))
         handler.send_json(HTTPStatus.OK, {"deleted": True})
         return
 

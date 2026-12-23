@@ -236,6 +236,22 @@ class BaseStore:
                     CHECK (topic_id < related_topic_id)
                 );
 
+                CREATE TABLE IF NOT EXISTS note_highlights (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    target_type TEXT NOT NULL CHECK(target_type IN ('topic', 'concept')),
+                    target_id INTEGER NOT NULL,
+                    quote_text TEXT NOT NULL,
+                    prefix_context TEXT NOT NULL DEFAULT '',
+                    suffix_context TEXT NOT NULL DEFAULT '',
+                    start_offset INTEGER NOT NULL DEFAULT -1,
+                    end_offset INTEGER NOT NULL DEFAULT -1,
+                    color TEXT NOT NULL DEFAULT 'amber'
+                        CHECK(color IN ('amber', 'sage', 'sky', 'rose')),
+                    note TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_topics_name ON topics(name COLLATE NOCASE);
                 CREATE INDEX IF NOT EXISTS idx_topics_subject ON topics(subject_id);
                 CREATE INDEX IF NOT EXISTS idx_concepts_topic ON concepts(topic_id);
@@ -243,6 +259,8 @@ class BaseStore:
                 CREATE INDEX IF NOT EXISTS idx_resources_topic ON resources(topic_id);
                 CREATE INDEX IF NOT EXISTS idx_daily_logs_date ON daily_logs(learned_date);
                 CREATE INDEX IF NOT EXISTS idx_daily_logs_topic ON daily_logs(topic_id);
+                CREATE INDEX IF NOT EXISTS idx_note_highlights_target
+                    ON note_highlights(target_type, target_id, start_offset, id);
                 """
             )
             self._ensure_column(conn, "topics", "note_file", "TEXT NOT NULL DEFAULT ''")

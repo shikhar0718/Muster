@@ -163,5 +163,32 @@ test.describe("Muster real-browser E2E flows", () => {
       .toBeLessThan(160);
     const headingTop = await targetHeading.evaluate((el) => el.getBoundingClientRect().top);
     expect(headingTop).toBeGreaterThanOrEqual(55);
+
+    // Highlight useful lines directly in Read & Study mode, persist across reload, add margin note, then remove
+    await page.locator("article p", { hasText: "Reached via Contents sidebar." }).evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+    const hlToolbar = page.getByRole("toolbar", { name: /Text highlight toolbar/i });
+    await expect(hlToolbar).toBeVisible();
+    await hlToolbar.getByRole("button", { name: /Highlight in Mint/i }).click();
+    await expect(page.locator("article mark.kb-highlight-sage")).toHaveText("Reached via Contents sidebar.");
+
+    // Reload page and verify highlight restores cleanly from SQLite
+    await page.reload();
+    await expect(page.locator("article mark.kb-highlight-sage")).toHaveText("Reached via Contents sidebar.");
+
+    // Switch sidebar to Marks (1), click highlight to jump, then open mark options & remove it
+    await page.locator("aside").getByRole("button", { name: /Marks \(1\)/i }).click();
+    await page.locator("aside").getByRole("button", { name: /Reached via Contents sidebar\./i }).click();
+    await page.locator("article mark.kb-highlight-sage").click();
+    const hlDialog = page.getByRole("dialog", { name: /Highlight options/i });
+    await expect(hlDialog).toBeVisible();
+    await hlDialog.getByRole("button", { name: /Remove highlight/i }).click();
+    await expect(page.locator("article mark.kb-highlight-sage")).toHaveCount(0);
   });
 });

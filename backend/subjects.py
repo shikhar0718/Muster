@@ -196,5 +196,20 @@ class SubjectsMixin:
                     (subject_id,),
                 ).fetchall()
             ]
+            conn.execute(
+                """
+                DELETE FROM note_highlights
+                WHERE (target_type = 'topic' AND target_id IN (SELECT id FROM topics WHERE subject_id = ?))
+                   OR (
+                       target_type = 'concept'
+                       AND target_id IN (
+                           SELECT c.id FROM concepts c
+                           JOIN topics t ON t.id = c.topic_id
+                           WHERE t.subject_id = ?
+                       )
+                   )
+                """,
+                (subject_id, subject_id),
+            )
             conn.execute("DELETE FROM subjects WHERE id = ?", (subject_id,))
         self._delete_note_file_if_unreferenced([*topic_files, *concept_files])  # type: ignore[attr-defined]

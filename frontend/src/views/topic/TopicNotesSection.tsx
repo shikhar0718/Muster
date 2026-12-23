@@ -1,9 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, errorMessage } from "../../lib/api";
+import { Highlighter, Trash2 } from "lucide-react";
+import {
+  api,
+  createNoteHighlight,
+  deleteNoteHighlight,
+  errorMessage,
+  updateNoteHighlight,
+  type HighlightDraftPayload,
+} from "../../lib/api";
+import {
+  getHighlightColorMeta,
+  scrollToHighlightInContainer,
+  summarizeHighlightQuote,
+} from "../../lib/highlights";
 import MarkdownRenderer, { inspectMarkdownRenderSafety } from "../../components/common/MarkdownRenderer";
 import type {
   GuardActionFn,
+  HighlightColor,
   NavigateFn,
+  NoteHighlight,
   ShowToastFn,
   TopicDetail,
   UnsavedEditorState,
@@ -29,6 +44,11 @@ export default function TopicNotesSection({
   const [editingNotes, setEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState(topic.notes || "");
   const [savingNotes, setSavingNotes] = useState(false);
+  const [highlights, setHighlights] = useState<NoteHighlight[]>(topic.highlights || []);
+  const [showHighlightsPanel, setShowHighlightsPanel] = useState(false);
+  const [activeHighlightId, setActiveHighlightId] = useState<number | null>(null);
+  const [unmatchedIds, setUnmatchedIds] = useState<number[]>([]);
+  const notesContainerRef = useRef<HTMLDivElement | null>(null);
   const prevTopicIdRef = useRef<number>(topic.id);
   const draftRef = useRef(notesDraft);
   draftRef.current = notesDraft;
@@ -37,11 +57,19 @@ export default function TopicNotesSection({
   const draftSafety = editingNotes ? inspectMarkdownRenderSafety(notesDraft) : null;
 
   useEffect(() => {
+    setHighlights(topic.highlights || []);
+  }, [topic.id, topic.highlights]);
+
+  useEffect(() => {
     const topicChanged = prevTopicIdRef.current !== topic.id;
     prevTopicIdRef.current = topic.id;
     if (topicChanged || !editingNotes) {
       setNotesDraft(topic.notes || "");
       setEditingNotes(false);
+    }
+    if (topicChanged) {
+      setShowHighlightsPanel(false);
+      setActiveHighlightId(null);
     }
   }, [topic.id, topic.notes, editingNotes]);
 
@@ -103,6 +131,63 @@ export default function TopicNotesSection({
     }
   };
 
+  const handleCreateHighlight = useCallback(
+    async (payload: HighlightDraftPayload): Promise<NoteHighlight | void> => {
+      try {
+        const created = await createNoteHighlight("topic", topic.id, payload);
+        setHighlights((prev) =>
+          [...prev, created].sort(
+            (a, b) => (a.start_offset - b.start_offset) || (a.id - b.id)
+          )
+        );
+        showToast("Highlighted and saved");
+        return created;
+      } catch (err) {
+        showToast(errorMessage(err), true);
+      }
+    },
+    [topic.id, showToast]
+  );
+
+  const handleUpdateHighlight = useCallback(
+    async (
+      highlightId: number,
+      patch: { color?: HighlightColor; note?: string }
+    ): Promise<NoteHighlight | void> => {
+      try {
+        const updated = await updateNoteHighlight(highlightId, patch);
+        setHighlights((prev) => prev.map((h) => (h.id === highlightId ? updated : h)));
+        if (patch.note !== undefined) {
+          showToast("Highlight note saved");
+        }
+        return updated;
+      } catch (err) {
+        showToast(errorMessage(err), true);
+      }
+    },
+    [showToast]
+  );
+
+  const handleDeleteHighlight = useCallback(
+    async (highlightId: number): Promise<void> => {
+      try {
+        await deleteNoteHighlight(highlightId);
+        setHighlights((prev) => prev.filter((h) => h.id !== highlightId));
+        showToast("Highlight removed");
+      } catch (err) {
+        showToast(errorMessage(err), true);
+      }
+    },
+    [showToast]
+  );
+
+  const handleJumpToHighlight = (highlightId: number) => {
+    setActiveHighlightId(highlightId);
+    if (notesContainerRef.current) {
+      scrollToHighlightInContainer(notesContainerRef.current, highlightId);
+    }
+  };
+
   return (
     <section className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -122,7 +207,21 @@ export default function TopicNotesSection({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {!editingNotes && highlights.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowHighlightsPanel((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                showHighlightsPanel
+                  ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200"
+                  : "border-sand-200 bg-sand-50 text-stone-700 hover:bg-sand-100 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-stone-200 dark:hover:bg-obsidian-700"
+              }`}
+            >
+              <Highlighter className="h-3.5 w-3.5 text-amber-500" />
+              Highlights ({highlights.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() =>
@@ -146,6 +245,58 @@ export default function TopicNotesSection({
           </button>
         </div>
       </div>
+
+      {!editingNotes && showHighlightsPanel && highlights.length > 0 && (
+        <div className="mb-4 rounded-xl border border-sand-200 bg-sand-50/80 p-3 dark:border-obsidian-700 dark:bg-obsidian-800/70">
+          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-stone-600 dark:text-stone-300">
+            <span>Saved Highlights ({highlights.length})</span>
+            <span className="text-[11px] font-normal text-stone-400">
+              Click a highlight to jump to it
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {highlights.map((hl) => {
+              const colorMeta = getHighlightColorMeta(hl.color);
+              const isUnmatched = unmatchedIds.includes(hl.id);
+              return (
+                <div
+                  key={hl.id}
+                  className={`flex items-start justify-between gap-2 rounded-lg border border-sand-200 border-l-4 bg-white p-2 text-xs dark:border-obsidian-700 dark:bg-obsidian-900 ${colorMeta.borderAccentClass}`}
+                >
+                  <button
+                    type="button"
+                    disabled={isUnmatched}
+                    onClick={() => handleJumpToHighlight(hl.id)}
+                    className="min-w-0 flex-1 text-left text-stone-700 disabled:opacity-60 dark:text-stone-200"
+                  >
+                    <span className="line-clamp-2">
+                      &ldquo;{summarizeHighlightQuote(hl.quote_text, 110)}&rdquo;
+                    </span>
+                    {hl.note && (
+                      <span className="mt-1 block text-[11px] text-sage-700 dark:text-sage-300">
+                        {hl.note}
+                      </span>
+                    )}
+                    {isUnmatched && (
+                      <span className="mt-0.5 block text-[10px] text-amber-700 dark:text-amber-300">
+                        Not matched in edited note text
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Remove highlight"
+                    onClick={() => void handleDeleteHighlight(hl.id)}
+                    className="shrink-0 rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {editingNotes ? (
         <div className="space-y-3">
@@ -181,7 +332,19 @@ export default function TopicNotesSection({
           </div>
         </div>
       ) : (
-        <MarkdownRenderer content={topic.notes} />
+        <MarkdownRenderer
+          content={topic.notes}
+          interactiveHighlights={Boolean(topic.notes?.trim())}
+          highlights={highlights}
+          activeHighlightId={activeHighlightId}
+          onCreateHighlight={handleCreateHighlight}
+          onUpdateHighlight={handleUpdateHighlight}
+          onDeleteHighlight={handleDeleteHighlight}
+          onSelectHighlight={(hl) => setActiveHighlightId(hl ? hl.id : null)}
+          onUnmatchedHighlightsChange={setUnmatchedIds}
+          showToast={showToast}
+          contentContainerRef={notesContainerRef}
+        />
       )}
     </section>
   );

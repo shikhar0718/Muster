@@ -1,3 +1,5 @@
+import type { HighlightColor, HighlightTargetType, NoteHighlight } from "../types";
+
 export const PALETTE: readonly string[] = [
   "#2f6b5d",
   "#5a8f82",
@@ -149,6 +151,42 @@ export async function copyText(text: string): Promise<void> {
   ta.select();
   document.execCommand("copy");
   ta.remove();
+}
+
+export interface HighlightDraftPayload {
+  quote_text: string;
+  prefix_context?: string;
+  suffix_context?: string;
+  start_offset?: number;
+  end_offset?: number;
+  color?: HighlightColor;
+  note?: string;
+}
+
+export async function createNoteHighlight(
+  targetType: HighlightTargetType,
+  targetId: number,
+  payload: HighlightDraftPayload
+): Promise<NoteHighlight> {
+  const segment = targetType === "topic" ? "topics" : "concepts";
+  return api<NoteHighlight>(`/api/${segment}/${targetId}/highlights`, {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export async function updateNoteHighlight(
+  highlightId: number,
+  payload: { color?: HighlightColor; note?: string; start_offset?: number; end_offset?: number }
+): Promise<NoteHighlight> {
+  return api<NoteHighlight>(`/api/highlights/${highlightId}`, {
+    method: "PATCH",
+    body: payload,
+  });
+}
+
+export async function deleteNoteHighlight(highlightId: number): Promise<void> {
+  await api(`/api/highlights/${highlightId}`, { method: "DELETE" });
 }
 
 export interface StudyTemplateDoc {

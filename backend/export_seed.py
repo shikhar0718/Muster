@@ -344,6 +344,7 @@ class ExportSeedMixin:
             if replace:
                 conn.executescript(
                     """
+                    DELETE FROM note_highlights;
                     DELETE FROM topic_relations;
                     DELETE FROM resources;
                     DELETE FROM concepts;
@@ -460,9 +461,52 @@ class ExportSeedMixin:
                 if not created_topic:
                     counts["skipped_existing"] += 1
 
+                for hl in t.get("highlights") or []:
+                    if not isinstance(hl, dict):
+                        continue
+                    q_text = str(hl.get("quote_text") or "")
+                    if not q_text.strip():
+                        continue
+                    h_color = str(hl.get("color") or "amber").strip().lower() or "amber"
+                    if h_color not in ("amber", "sage", "sky", "rose"):
+                        h_color = "amber"
+                    h_start = int(hl.get("start_offset", -1))
+                    h_end = int(hl.get("end_offset", -1))
+                    dup_h = conn.execute(
+                        """
+                        SELECT id FROM note_highlights
+                        WHERE target_type = 'topic' AND target_id = ? AND quote_text = ?
+                          AND start_offset = ? AND end_offset = ?
+                        """,
+                        (tid, q_text, h_start, h_end),
+                    ).fetchone()
+                    if dup_h is not None:
+                        continue
+                    conn.execute(
+                        """
+                        INSERT INTO note_highlights (
+                            target_type, target_id, quote_text, prefix_context, suffix_context,
+                            start_offset, end_offset, color, note, created_at, updated_at
+                        )
+                        VALUES ('topic', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            tid,
+                            q_text,
+                            str(hl.get("prefix_context") or "")[-120:],
+                            str(hl.get("suffix_context") or "")[:120],
+                            h_start,
+                            h_end,
+                            h_color,
+                            str(hl.get("note") or "").strip()[:2000],
+                            ts,
+                            ts,
+                        ),
+                    )
+
                 existing_concepts = {
-                    str(r["title"]).lower()
-                    for r in conn.execute("SELECT title FROM concepts WHERE topic_id = ?", (tid,)).fetchall()
+                    str(r["title"]).lower(): int(r["id"])
+                    for r in conn.execute("SELECT id, title FROM concepts WHERE topic_id = ?", (tid,)).fetchall()
                 }
                 for c in t.get("concepts") or []:
                     if not isinstance(c, dict):
@@ -471,52 +515,97 @@ class ExportSeedMixin:
                     if not c_title:
                         continue
                     if c_title.lower() in existing_concepts:
+                        cid_existing = existing_concepts[c_title.lower()]
                         counts["skipped_existing"] += 1
-                        continue
-                    c_rel = ""
-                    c_mtime = 0
-                    c_size = -1
-                    c_md = str(c.get("study_markdown") or "")
-                    if c.get("note_file"):
-                        target = self.resolve_note_path(str(c["note_file"]))  # type: ignore[attr-defined]
-                        rel_cand = target.relative_to(self.notes_dir.resolve()).as_posix()  # type: ignore[attr-defined]
-                        exists_owner = conn.execute(
-                            "SELECT id FROM topics WHERE note_file = ? COLLATE NOCASE "
-                            "UNION ALL SELECT id FROM concepts WHERE note_file = ? COLLATE NOCASE",
-                            (rel_cand, rel_cand),
-                        ).fetchone()
-                        if exists_owner is None:
-                            c_rel = rel_cand
-                            if not target.exists() and c_md:
-                                _, c_mtime, c_size = self._write_note_file(c_rel, c_md)  # type: ignore[attr-defined]
-                    mastery = str(c.get("mastery") or "learning").strip().lower()
-                    l_date = validate_date(str(c["learned_date"])) if c.get("learned_date") else ""
-                    conn.execute(
-                        """
-                        INSERT INTO concepts (
-                            topic_id, daily_log_id, title, explanation, example,
-                            study_markdown, note_file, note_mtime_ns, note_size,
-                            mastery, learned_date, created_at, updated_at
+                    else:
+                        c_rel = ""
+                        c_mtime = 0
+                        c_size = -1
+                        c_md = str(c.get("study_markdown") or "")
+                        if c.get("note_file"):
+                            target = self.resolve_note_path(str(c["note_file"]))  # type: ignore[attr-defined]
+                            rel_cand = target.relative_to(self.notes_dir.resolve()).as_posix()  # type: ignore[attr-defined]
+                            exists_owner = conn.execute(
+                                "SELECT id FROM topics WHERE note_file = ? COLLATE NOCASE "
+                                "UNION ALL SELECT id FROM concepts WHERE note_file = ? COLLATE NOCASE",
+                                (rel_cand, rel_cand),
+                            ).fetchone()
+                            if exists_owner is None:
+                                c_rel = rel_cand
+                                if not target.exists() and c_md:
+                                    _, c_mtime, c_size = self._write_note_file(c_rel, c_md)  # type: ignore[attr-defined]
+                        mastery = str(c.get("mastery") or "learning").strip().lower()
+                        l_date = validate_date(str(c["learned_date"])) if c.get("learned_date") else ""
+                        cur_c = conn.execute(
+                            """
+                            INSERT INTO concepts (
+                                topic_id, daily_log_id, title, explanation, example,
+                                study_markdown, note_file, note_mtime_ns, note_size,
+                                mastery, learned_date, created_at, updated_at
+                            )
+                            VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                tid,
+                                c_title,
+                                str(c.get("explanation") or "").strip(),
+                                str(c.get("example") or "").strip(),
+                                c_md,
+                                c_rel,
+                                c_mtime,
+                                c_size,
+                                mastery,
+                                l_date,
+                                ts,
+                                ts,
+                            ),
                         )
-                        VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            tid,
-                            c_title,
-                            str(c.get("explanation") or "").strip(),
-                            str(c.get("example") or "").strip(),
-                            c_md,
-                            c_rel,
-                            c_mtime,
-                            c_size,
-                            mastery,
-                            l_date,
-                            ts,
-                            ts,
-                        ),
-                    )
-                    existing_concepts.add(c_title.lower())
-                    counts["concepts_added"] += 1
+                        cid_existing = int(cur_c.lastrowid)
+                        existing_concepts[c_title.lower()] = cid_existing
+                        counts["concepts_added"] += 1
+
+                    for chl in c.get("highlights") or []:
+                        if not isinstance(chl, dict):
+                            continue
+                        cq_text = str(chl.get("quote_text") or "")
+                        if not cq_text.strip():
+                            continue
+                        ch_color = str(chl.get("color") or "amber").strip().lower() or "amber"
+                        if ch_color not in ("amber", "sage", "sky", "rose"):
+                            ch_color = "amber"
+                        ch_start = int(chl.get("start_offset", -1))
+                        ch_end = int(chl.get("end_offset", -1))
+                        dup_ch = conn.execute(
+                            """
+                            SELECT id FROM note_highlights
+                            WHERE target_type = 'concept' AND target_id = ? AND quote_text = ?
+                              AND start_offset = ? AND end_offset = ?
+                            """,
+                            (cid_existing, cq_text, ch_start, ch_end),
+                        ).fetchone()
+                        if dup_ch is not None:
+                            continue
+                        conn.execute(
+                            """
+                            INSERT INTO note_highlights (
+                                target_type, target_id, quote_text, prefix_context, suffix_context,
+                                start_offset, end_offset, color, note, created_at, updated_at
+                            )
+                            VALUES ('concept', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                cid_existing,
+                                cq_text,
+                                str(chl.get("prefix_context") or "")[-120:],
+                                str(chl.get("suffix_context") or "")[:120],
+                                ch_start,
+                                ch_end,
+                                ch_color,
+                                str(chl.get("note") or "").strip()[:2000],
+                                ts,
+                                ts,
+                            ),
+                        )
 
                 existing_res = {
                     (str(r["title"]).lower(), str(r["url"]))

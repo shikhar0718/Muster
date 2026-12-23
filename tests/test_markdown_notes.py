@@ -212,3 +212,90 @@ class MarkdownNotesTests(BaseKBTestCase):
 
         with self.assertRaises(NotFoundError):
             self.kb.resolve_note_asset("HLD/missing.png")
+
+    def test_note_highlights_crud_validation_cascade_and_json_restore(self) -> None:
+        subj = self.kb.create_subject("Backend", "Node & Express")
+        topic = self.kb.create_topic(
+            subj["id"],
+            "Express Responses",
+            notes="Always set `res.status(code)` before sending JSON.\n\nClients inspect status codes first.",
+        )
+        concept = self.kb.add_concept(
+            topic["id"],
+            "res.status()",
+            study_markdown="# res.status(code)\n\nImportant: res.status() does not send by itself.",
+        )
+
+        hl_topic = self.kb.create_highlight(
+            "topic",
+            topic["id"],
+            "res.status(code) before sending JSON.",
+            prefix_context="Always set ",
+            suffix_context="\nClients inspect",
+            start_offset=11,
+            end_offset=47,
+            color="sage",
+            note="Critical chaining reminder",
+        )
+        self.assertEqual(hl_topic["color"], "sage")
+        self.assertEqual(hl_topic["note"], "Critical chaining reminder")
+
+        hl_concept = self.kb.create_highlight(
+            "concept",
+            concept["id"],
+            "res.status() does not send by itself.",
+            start_offset=29,
+            end_offset=66,
+            color="amber",
+        )
+        self.assertEqual(hl_concept["target_type"], "concept")
+
+        # Embedded inside topic, topic markdown, and concept markdown getters
+        full_topic = self.kb.get_topic(topic["id"])
+        self.assertEqual(len(full_topic["highlights"]), 1)
+        self.assertEqual(full_topic["highlights"][0]["id"], hl_topic["id"])
+        self.assertEqual(len(self.kb.get_topic_markdown(topic["id"])["highlights"]), 1)
+        self.assertEqual(len(self.kb.get_concept_markdown(concept["id"])["highlights"]), 1)
+
+        # Update color & note
+        updated = self.kb.update_highlight(hl_concept["id"], color="rose", note="Must chain .json()")
+        self.assertEqual(updated["color"], "rose")
+        self.assertEqual(updated["note"], "Must chain .json()")
+
+        # Validation guards
+        with self.assertRaises(ValidationError):
+            self.kb.create_highlight("topic", topic["id"], "   \n  ")
+        with self.assertRaises(ValidationError):
+            self.kb.create_highlight("topic", topic["id"], "valid", color="neon")
+        with self.assertRaises(ValidationError):
+            self.kb.create_highlight("daily_log", topic["id"], "valid")
+        with self.assertRaises(ValidationError):
+            self.kb.create_highlight("topic", topic["id"], "valid", start_offset=10, end_offset=5)
+        with self.assertRaises(NotFoundError):
+            self.kb.create_highlight("topic", 99999, "missing")
+
+        # JSON backup & restore preserves highlights idempotently
+        backup = self.kb.export_json()
+        kb2_dir = Path(self.tmp.name) / "hl_restore"
+        kb2_dir.mkdir()
+        kb2 = self.kb.__class__(kb2_dir / "kb.db", notes_dir=kb2_dir / "notes")
+        kb2.import_json(backup)
+        kb2.import_json(backup)
+        restored_topic = kb2.list_topics()[0]
+        self.assertEqual(len(kb2.list_highlights("topic", restored_topic["id"])), 1)
+        restored_concepts = kb2.get_topic(restored_topic["id"])["concepts"]
+        self.assertEqual(len(kb2.list_highlights("concept", restored_concepts[0]["id"])), 1)
+
+        # Concept deletion removes concept highlights; topic deletion removes topic highlights
+        self.kb.delete_concept(concept["id"])
+        with self.kb._connect() as conn:
+            rem_c = conn.execute(
+                "SELECT COUNT(*) FROM note_highlights WHERE target_type = 'concept' AND target_id = ?",
+                (concept["id"],),
+            ).fetchone()[0]
+        self.assertEqual(rem_c, 0)
+
+        self.kb.delete_subject(subj["id"])
+        with self.kb._connect() as conn:
+            rem_all = conn.execute("SELECT COUNT(*) FROM note_highlights").fetchone()[0]
+        self.assertEqual(rem_all, 0)

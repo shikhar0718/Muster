@@ -15,6 +15,8 @@ ALLOWED_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 
 VALID_MASTERY = ("learning", "familiar", "mastered")
 VALID_RESOURCE_KINDS = ("article", "video", "book", "docs", "code", "note")
+VALID_HIGHLIGHT_TARGETS = ("topic", "concept")
+VALID_HIGHLIGHT_COLORS = ("amber", "sage", "sky", "rose")
 SUBJECT_PALETTE = (
     "#2f6b5d",
     "#5a8f82",

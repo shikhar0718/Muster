@@ -465,6 +465,7 @@ class MarkdownNotesMixin:
             "abs_path": str(abs_path) if abs_path else "",
             "exists_on_disk": exists_on_disk,
             "content": content,
+            "highlights": self.list_highlights("concept", concept_id),  # type: ignore[attr-defined]
         }
 
     def save_concept_markdown(
@@ -533,6 +534,7 @@ class MarkdownNotesMixin:
             "abs_path": str(abs_path) if abs_path else "",
             "exists_on_disk": exists_on_disk,
             "content": content,
+            "highlights": self.list_highlights("topic", topic_id),  # type: ignore[attr-defined]
         }
 
     def save_topic_markdown(

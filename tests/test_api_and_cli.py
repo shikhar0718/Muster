@@ -250,6 +250,47 @@ class HTTPAndCLITests(BaseKBTestCase):
         self.assertEqual(status, 200)
         self.assertIn("# Eigenvalue", md_raw)
 
+        # Highlights HTTP CRUD on concept & topic endpoints
+        status, c_hl = self._request(
+            "POST",
+            f"/api/concepts/{concept['id']}/highlights",
+            {
+                "quote_text": "A v = lambda v",
+                "prefix_context": "",
+                "suffix_context": ".",
+                "start_offset": 21,
+                "end_offset": 35,
+                "color": "sky",
+                "note": "Core equation",
+            },
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(c_hl["color"], "sky")
+
+        status, hl_list = self._request("GET", f"/api/concepts/{concept['id']}/highlights")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(hl_list["highlights"]), 1)
+
+        status, bad_hl = self._request(
+            "POST",
+            f"/api/concepts/{concept['id']}/highlights",
+            {"quote_text": "test", "start_offset": True},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("start_offset", bad_hl["error"])
+
+        status, patched_hl = self._request(
+            "PATCH",
+            f"/api/highlights/{c_hl['id']}",
+            {"color": "rose", "note": "Updated equation reminder"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(patched_hl["color"], "rose")
+
+        status, del_hl = self._request("DELETE", f"/api/highlights/{c_hl['id']}")
+        self.assertEqual(status, 200)
+        self.assertTrue(del_hl["deleted"])
+
         status, topic_md = self._request(
             "PUT",
             f"/api/topics/{topic2['id']}/markdown",

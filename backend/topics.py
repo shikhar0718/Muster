@@ -516,7 +516,43 @@ class TopicsMixin:
                 else:
                     c["abs_note_path"] = ""
                 c["has_markdown"] = bool(c.get("note_file") or (c.get("study_markdown") or "").strip())
+                c["highlights"] = []
+            if raw_concepts:
+                concept_ids = [int(c["id"]) for c in raw_concepts]
+                placeholders = ",".join("?" for _ in concept_ids)
+                ch_rows = conn.execute(
+                    f"""
+                    SELECT * FROM note_highlights
+                    WHERE target_type = 'concept' AND target_id IN ({placeholders})
+                    ORDER BY
+                        CASE WHEN start_offset >= 0 THEN 0 ELSE 1 END ASC,
+                        start_offset ASC,
+                        created_at ASC,
+                        id ASC
+                    """,
+                    concept_ids,
+                ).fetchall()
+                by_concept: dict[int, list[dict[str, Any]]] = {}
+                for h_row in ch_rows:
+                    by_concept.setdefault(int(h_row["target_id"]), []).append(dict(h_row))
+                for c in raw_concepts:
+                    c["highlights"] = by_concept.get(int(c["id"]), [])
             topic["concepts"] = raw_concepts
+            topic["highlights"] = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT * FROM note_highlights
+                    WHERE target_type = 'topic' AND target_id = ?
+                    ORDER BY
+                        CASE WHEN start_offset >= 0 THEN 0 ELSE 1 END ASC,
+                        start_offset ASC,
+                        created_at ASC,
+                        id ASC
+                    """,
+                    (topic_id,),
+                ).fetchall()
+            ]
             topic["resources"] = [
                 dict(r)
                 for r in conn.execute(
@@ -730,6 +766,17 @@ class TopicsMixin:
                     (topic_id,),
                 ).fetchall()
             ]
+            conn.execute(
+                """
+                DELETE FROM note_highlights
+                WHERE (target_type = 'topic' AND target_id = ?)
+                   OR (
+                       target_type = 'concept'
+                       AND target_id IN (SELECT id FROM concepts WHERE topic_id = ?)
+                   )
+                """,
+                (topic_id, topic_id),
+            )
             conn.execute("DELETE FROM topics WHERE id = ?", (topic_id,))
         self._delete_note_file_if_unreferenced([topic_file, *concept_files])  # type: ignore[attr-defined]
 

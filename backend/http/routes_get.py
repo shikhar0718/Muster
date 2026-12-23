@@ -64,6 +64,11 @@ def dispatch_get(handler: KBHandlerBase, kb: KnowledgeBase, path: str, qs: dict[
         handler.send_binary_asset(target)
         return
 
+    if m := re.fullmatch(r"/api/(topics|concepts)/(\d+)/highlights", path):
+        target_type = "topic" if m.group(1) == "topics" else "concept"
+        handler.send_json(HTTPStatus.OK, {"highlights": kb.list_highlights(target_type, int(m.group(2)))})
+        return
+
     if m := re.fullmatch(r"/api/(topics|concepts)/(\d+)/markdown/download", path):
         entity, raw_id = m.group(1), int(m.group(2))
         doc = kb.get_topic_markdown(raw_id) if entity == "topics" else kb.get_concept_markdown(raw_id)

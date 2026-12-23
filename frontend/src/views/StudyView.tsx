@@ -15,9 +15,13 @@ import {
   apiUrl,
   asFilenameConflict,
   copyText,
+  createNoteHighlight,
   defaultStudyTemplate,
+  deleteNoteHighlight,
   errorMessage,
+  updateNoteHighlight,
   type FilenameConflictInfo,
+  type HighlightDraftPayload,
 } from "../lib/api";
 import { extractMarkdownHeadings } from "../components/common/MarkdownRenderer";
 import { MasteryBadge } from "../components/common/Cards";
@@ -25,8 +29,10 @@ import StudyEditor from "./study/StudyEditor";
 import StudyReader from "./study/StudyReader";
 import type {
   GuardActionFn,
+  HighlightColor,
   MasteryLevel,
   NavigateFn,
+  NoteHighlight,
   ShowToastFn,
   StudyDocument,
   StudyKind,
@@ -60,6 +66,7 @@ export default function StudyView({
   onGuardAction,
 }: StudyViewProps) {
   const [doc, setDoc] = useState<StudyDocument | null>(null);
+  const [highlights, setHighlights] = useState<NoteHighlight[]>([]);
   const [draft, setDraft] = useState("");
   const [filename, setFilename] = useState("");
   const [loading, setLoading] = useState(true);
@@ -98,6 +105,7 @@ export default function StudyView({
     try {
       const res = await api<StudyDocument>(baseApi);
       setDoc(res);
+      setHighlights(res.highlights || []);
       setDraft(res.content || "");
       setFilename(res.note_file || "");
     } catch (err) {
@@ -128,6 +136,7 @@ export default function StudyView({
           body: { content: newContent, filename: newFilename.trim() || null },
         });
         setDoc(saved);
+        setHighlights(saved.highlights || highlights);
         setDraft(saved.content || "");
         setFilename(saved.note_file || "");
         onRefresh();
@@ -174,6 +183,59 @@ export default function StudyView({
   useEffect(() => {
     return () => onUnsavedChange?.(null);
   }, [onUnsavedChange]);
+
+  const handleCreateHighlight = useCallback(
+    async (payload: HighlightDraftPayload): Promise<NoteHighlight | void> => {
+      if (studyId == null) return;
+      try {
+        const created = await createNoteHighlight(kind, studyId, payload);
+        setHighlights((prev) =>
+          [...prev, created].sort(
+            (a, b) => (a.start_offset - b.start_offset) || (a.id - b.id)
+          )
+        );
+        showToast("Highlighted and saved");
+        return created;
+      } catch (err) {
+        showToast(errorMessage(err), true);
+      }
+    },
+    [kind, studyId, showToast]
+  );
+
+  const handleUpdateHighlight = useCallback(
+    async (
+      highlightId: number,
+      patch: { color?: HighlightColor; note?: string }
+    ): Promise<NoteHighlight | void> => {
+      try {
+        const updated = await updateNoteHighlight(highlightId, patch);
+        setHighlights((prev) =>
+          prev.map((h) => (h.id === highlightId ? updated : h))
+        );
+        if (patch.note !== undefined) {
+          showToast("Highlight note saved");
+        }
+        return updated;
+      } catch (err) {
+        showToast(errorMessage(err), true);
+      }
+    },
+    [showToast]
+  );
+
+  const handleDeleteHighlight = useCallback(
+    async (highlightId: number): Promise<void> => {
+      try {
+        await deleteNoteHighlight(highlightId);
+        setHighlights((prev) => prev.filter((h) => h.id !== highlightId));
+        showToast("Highlight removed");
+      } catch (err) {
+        showToast(errorMessage(err), true);
+      }
+    },
+    [showToast]
+  );
 
   if (loading) {
     return <div className="h-64 animate-pulse rounded-2xl bg-sand-200/70 dark:bg-obsidian-800" />;
@@ -419,6 +481,11 @@ export default function StudyView({
         <StudyReader
           doc={doc}
           headings={headings}
+          highlights={highlights}
+          onCreateHighlight={handleCreateHighlight}
+          onUpdateHighlight={handleUpdateHighlight}
+          onDeleteHighlight={handleDeleteHighlight}
+          showToast={showToast}
           onStartFromTemplate={async () => {
             await saveContent(defaultStudyTemplate(doc), filename);
             onChangeMode("edit");

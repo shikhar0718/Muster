@@ -264,6 +264,10 @@ class ConceptsMixin:
         current = self.get_concept(concept_id)
         old_note_file = current.get("note_file") or ""
         with self._connect() as conn:  # type: ignore[attr-defined]
+            conn.execute(
+                "DELETE FROM note_highlights WHERE target_type = 'concept' AND target_id = ?",
+                (concept_id,),
+            )
             conn.execute("DELETE FROM concepts WHERE id = ?", (concept_id,))
             self._touch_topic(conn, current["topic_id"])  # type: ignore[attr-defined]
         if old_note_file:
