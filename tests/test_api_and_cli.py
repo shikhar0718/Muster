@@ -299,6 +299,41 @@ class HTTPAndCLITests(BaseKBTestCase):
         self.assertEqual(status, 200)
         self.assertTrue(topic_md["exists_on_disk"])
 
+        # Topic creation via uploaded .txt/.md file: rejects invalid extensions BEFORE creating new subject
+        status, subjs_before = self._request("GET", "/api/subjects")
+        self.assertEqual(status, 200)
+        count_before = len(subjs_before["subjects"])
+
+        status, bad_upload = self._request(
+            "POST",
+            "/api/topics",
+            {
+                "subject_name": "ShouldNotExistSubject",
+                "name": "Bad PDF Upload",
+                "notes": "binary pdf text",
+                "create_note_file": True,
+                "uploaded_filename": "slides.pdf",
+            },
+        )
+        self.assertEqual(status, 400)
+        self.assertIn(".md", bad_upload["error"])
+        _, subjs_after = self._request("GET", "/api/subjects")
+        self.assertEqual(len(subjs_after["subjects"]), count_before)
+
+        status, uploaded_topic = self._request(
+            "POST",
+            "/api/topics",
+            {
+                "subject_id": topic2["subject_id"],
+                "name": "SVD Notes",
+                "notes": "# Singular Value Decomposition\n\n`A = U Sigma V^T`.",
+                "create_note_file": True,
+                "uploaded_filename": "svd_notes.txt",
+            },
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(uploaded_topic["note_file"], "Math/svd_notes.md")
+
         status, c_conflict = self._request(
             "POST",
             f"/api/topics/{topic2['id']}/concepts",

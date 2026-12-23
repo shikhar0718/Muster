@@ -10,8 +10,10 @@ DEFAULT_NOTES_DIR = ROOT_DIR / "notes"
 EXPORT_DIR = ROOT_DIR / "exports"
 FRONTEND_DIST_DIR = ROOT_DIR / "frontend" / "dist"
 MAX_BODY_BYTES = 6 * 1024 * 1024
+MAX_NOTE_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_ASSET_BYTES = 4 * 1024 * 1024
 ALLOWED_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+ALLOWED_NOTE_UPLOAD_EXTENSIONS = (".md", ".txt")
 
 VALID_MASTERY = ("learning", "familiar", "mastered")
 VALID_RESOURCE_KINDS = ("article", "video", "book", "docs", "code", "note")

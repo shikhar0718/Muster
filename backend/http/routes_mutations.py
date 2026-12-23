@@ -25,8 +25,12 @@ def _parse_optional_offset(value: Any, field: str, default: int | None = None) -
 def _try_save_markdown(handler: KBHandlerBase, kb: KnowledgeBase, path: str, body: dict[str, Any]) -> bool:
     if m := re.fullmatch(r"/api/(topics|concepts)/(\d+)/markdown", path):
         entity, raw_id = m.group(1), int(m.group(2))
+        content = body.get("content", "")
+        uploaded_filename = body.get("uploaded_filename")
+        if uploaded_filename is not None and str(uploaded_filename).strip():
+            kb.validate_uploaded_note_file(str(uploaded_filename), content, require_non_empty=True)
         saver = kb.save_topic_markdown if entity == "topics" else kb.save_concept_markdown
-        saved = saver(raw_id, content=body.get("content", ""), filename=body.get("filename"))
+        saved = saver(raw_id, content=content, filename=body.get("filename"))
         handler.send_json(HTTPStatus.OK, saved)
         return True
     return False
@@ -69,6 +73,16 @@ def dispatch_post(
         return
 
     if path == "/api/topics":
+        notes_val = body.get("notes", "")
+        if notes_val is not None and not isinstance(notes_val, str):
+            raise ValidationError("Topic notes must be a string.")
+        uploaded_filename = body.get("uploaded_filename")
+        if uploaded_filename is not None and str(uploaded_filename).strip():
+            kb.validate_uploaded_note_file(
+                str(uploaded_filename),
+                "" if notes_val is None else notes_val,
+                require_non_empty=True,
+            )
         subj_id = parse_int(
             str(body["subject_id"]) if body.get("subject_id") is not None else None,
             "subject_id",
@@ -82,10 +96,11 @@ def dispatch_post(
             subject_id=subj_id,
             name=body.get("name", ""),
             summary=body.get("summary", ""),
-            notes=body.get("notes", ""),
+            notes="" if notes_val is None else notes_val,
             tags=body.get("tags", ""),
             create_note_file=bool(body.get("create_note_file")),
             note_filename=body.get("note_filename"),
+            uploaded_filename=uploaded_filename,
         )
         handler.send_json(HTTPStatus.CREATED, created)
         return

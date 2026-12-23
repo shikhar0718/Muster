@@ -190,5 +190,31 @@ test.describe("Muster real-browser E2E flows", () => {
     await expect(hlDialog).toBeVisible();
     await hlDialog.getByRole("button", { name: /Remove highlight/i }).click();
     await expect(page.locator("article mark.kb-highlight-sage")).toHaveCount(0);
+
+    // Upload a .md/.txt file directly when adding a new topic (and reject invalid .pdf)
+    await page.getByRole("button", { name: /^Subjects$/i }).click();
+    await page.getByRole("button", { name: /New Topic/i }).click();
+    const topicModalInput = page.getByLabel(/Upload Notes File/i);
+    await topicModalInput.setInputFiles({
+      name: "invalid-slides.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.7\n"),
+    });
+    await expect(page.getByRole("alert")).toContainText(/Only \.md or \.txt files are allowed/i);
+
+    await topicModalInput.setInputFiles({
+      name: "topic_upload_guide.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("# Upload Check Topic\n\n## Verified Section\nUploaded directly from topic modal.\n"),
+    });
+    await expect(page.getByPlaceholder(/Cluster Communication/i)).toHaveValue("Upload Check Topic");
+    await expect(page.getByLabel(/Destination \.md filename/i)).toHaveValue("topic_upload_guide.md");
+    await page.getByRole("button", { name: /Create Topic/i }).click();
+
+    await expect(page.getByRole("heading", { name: "Upload Check Topic" }).first()).toBeVisible();
+    await expect(page.locator("#sec-1-upload-check-topic")).toHaveText("Upload Check Topic");
+    await expect(page.getByText(/topic_upload_guide\.md/).first()).toBeVisible();
+    await page.getByRole("button", { name: /Open & Study \.md/i }).first().click();
+    await expect(page.locator("article")).toContainText("Uploaded directly from topic modal.");
   });
 });

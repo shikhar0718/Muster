@@ -624,17 +624,30 @@ class TopicsMixin:
         tags: str | list[str] | None = "",
         create_note_file: bool = False,
         note_filename: str | None = None,
+        uploaded_filename: str | None = None,
     ) -> dict[str, Any]:
+        clean_notes = "" if notes is None else notes
+        if not isinstance(clean_notes, str):
+            raise ValidationError("Topic notes must be text.")
+        clean_upload_name = (uploaded_filename or "").strip()
+        if clean_upload_name:
+            self.validate_uploaded_note_file(clean_upload_name, clean_notes, require_non_empty=True)  # type: ignore[attr-defined]
+        elif "\x00" in clean_notes:
+            raise ValidationError("Topic notes cannot contain null bytes.")
+
         clean_name = self._require_non_empty(name, "Topic name")  # type: ignore[attr-defined]
         subj = self.get_subject(subject_id)  # type: ignore[attr-defined]
-        if note_filename and note_filename.strip():
+        effective_note_filename = (note_filename or "").strip() or None
+        if effective_note_filename is None and clean_upload_name and create_note_file:
+            effective_note_filename = self._uploaded_note_default_target(clean_upload_name)  # type: ignore[attr-defined]
+
+        if effective_note_filename:
             self._resolve_explicit_note_relpath(  # type: ignore[attr-defined]
-                note_filename,
+                effective_note_filename,
                 default_dir_parts=(subj["name"],),
                 subject_id=subject_id,
             )
         clean_summary = (summary or "").strip()
-        clean_notes = notes or ""
         clean_tags = normalize_tags(tags)
         ts = now_iso()
         with self._connect() as conn:  # type: ignore[attr-defined]
@@ -649,9 +662,9 @@ class TopicsMixin:
             except sqlite3.IntegrityError as exc:
                 raise ValidationError(f"Topic '{clean_name}' already exists in this subject.") from exc
             topic_id = int(cur.lastrowid)
-        if create_note_file or note_filename:
+        if create_note_file or effective_note_filename:
             initial = clean_notes or f"# {clean_name}\n\n## Overview\n\n"
-            self.save_topic_markdown(topic_id, initial, filename=note_filename)  # type: ignore[attr-defined]
+            self.save_topic_markdown(topic_id, initial, filename=effective_note_filename)  # type: ignore[attr-defined]
         return self.get_topic(topic_id)
 
     def _get_or_create_topic_in_conn(

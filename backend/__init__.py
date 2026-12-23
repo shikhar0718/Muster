@@ -1,10 +1,12 @@
 """Muster Knowledge Base backend package."""
 
 from .config import (
+    ALLOWED_NOTE_UPLOAD_EXTENSIONS,
     DEFAULT_DB_PATH,
     DEFAULT_NOTES_DIR,
     EXPORT_DIR,
     FRONTEND_DIST_DIR,
+    MAX_NOTE_UPLOAD_BYTES,
     ROOT_DIR,
     SUBJECT_PALETTE,
     VALID_HIGHLIGHT_COLORS,
@@ -33,10 +35,12 @@ from .external_time import (
 from .knowledge_base import KnowledgeBase
 
 __all__ = [
+    "ALLOWED_NOTE_UPLOAD_EXTENSIONS",
     "DEFAULT_DB_PATH",
     "DEFAULT_NOTES_DIR",
     "EXPORT_DIR",
     "FRONTEND_DIST_DIR",
+    "MAX_NOTE_UPLOAD_BYTES",
     "ROOT_DIR",
     "SUBJECT_PALETTE",
     "VALID_HIGHLIGHT_COLORS",

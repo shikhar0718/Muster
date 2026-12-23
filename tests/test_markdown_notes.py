@@ -299,3 +299,67 @@ class MarkdownNotesTests(BaseKBTestCase):
         with self.kb._connect() as conn:
             rem_all = conn.execute("SELECT COUNT(*) FROM note_highlights").fetchone()[0]
         self.assertEqual(rem_all, 0)
+
+    def test_topic_uploaded_note_file_validation_and_txt_to_md(self) -> None:
+        subj = self.kb.create_subject("Web", "Web Architecture")
+
+        # Valid .txt upload converts cleanly to notes/<Subject>/<name>.md
+        created = self.kb.create_topic(
+            subj["id"],
+            "HTTP Caching",
+            notes="# HTTP Caching\n\nETag & Cache-Control basics.",
+            create_note_file=True,
+            uploaded_filename="http_caching.txt",
+        )
+        self.assertEqual(created["note_file"], "Web/http_caching.md")
+        self.assertTrue(Path(created["abs_note_path"]).is_file())
+
+        # Valid .md upload also works with custom note_filename
+        created_md = self.kb.create_topic(
+            subj["id"],
+            "TLS Handshake",
+            notes="# TLS 1.3\n\n1-RTT key exchange.",
+            create_note_file=True,
+            note_filename="tls_guide.md",
+            uploaded_filename="raw-notes.md",
+        )
+        self.assertEqual(created_md["note_file"], "Web/tls_guide.md")
+
+        # Reject invalid extensions (.pdf, .png, .markdown, no extension, blank stem)
+        for bad_name in ("slides.pdf", "img.png", "doc.markdown", "README", ".md", "../evil.md", "CON.txt"):
+            with self.assertRaises(ValidationError, msg=f"Expected ValidationError for {bad_name}"):
+                self.kb.create_topic(
+                    subj["id"],
+                    f"Bad {bad_name}",
+                    notes="valid text",
+                    create_note_file=True,
+                    uploaded_filename=bad_name,
+                )
+
+        # Reject binary null bytes, control chars, blank upload, and >5 MB content
+        with self.assertRaises(ValidationError):
+            self.kb.create_topic(
+                subj["id"],
+                "Binary Upload",
+                notes="abc\x00def",
+                create_note_file=True,
+                uploaded_filename="binary.txt",
+            )
+        with self.assertRaises(ValidationError):
+            self.kb.create_topic(
+                subj["id"],
+                "Blank Upload",
+                notes="   \n\t ",
+                create_note_file=True,
+                uploaded_filename="blank.md",
+            )
+        with self.assertRaises(ValidationError):
+            self.kb.create_topic(
+                subj["id"],
+                "Huge Upload",
+                notes="x" * (5 * 1024 * 1024 + 10),
+                create_note_file=True,
+                uploaded_filename="huge.md",
+            )
+        # Ensure none of the invalid topics were left in SQLite
+        self.assertEqual(len(self.kb.list_topics(subject_id=subj["id"])), 2)

@@ -10,14 +10,82 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from .config import ALLOWED_IMAGE_EXTENSIONS, MAX_ASSET_BYTES
+from .config import (
+    ALLOWED_IMAGE_EXTENSIONS,
+    ALLOWED_NOTE_UPLOAD_EXTENSIONS,
+    MAX_ASSET_BYTES,
+    MAX_NOTE_UPLOAD_BYTES,
+)
 from .exceptions import FilenameConflictError, NotFoundError, ValidationError
 from .external_time import audit_now_iso as now_iso
 from .utils import slugify_filename
 
 
+_WINDOWS_RESERVED_STEMS = {
+    "con",
+    "prn",
+    "aux",
+    "nul",
+    *(f"com{i}" for i in range(1, 10)),
+    *(f"lpt{i}" for i in range(1, 10)),
+}
+
+
 class MarkdownNotesMixin:
     """Read, write, conflict-check, sync, and delete live .md study notes on disk."""
+
+    @staticmethod
+    def validate_uploaded_note_file(
+        filename: str,
+        content: Any,
+        *,
+        require_non_empty: bool = True,
+    ) -> str:
+        """Validate uploaded .md/.txt note filename, content type, binary/control bytes, and size."""
+        raw_name = "" if filename is None else str(filename).strip()
+        if not raw_name:
+            raise ValidationError("Uploaded note filename cannot be empty.")
+        if any(ord(ch) < 32 for ch in raw_name) or "\x00" in raw_name:
+            raise ValidationError("Uploaded filename contains invalid control characters.")
+        if "/" in raw_name or "\\" in raw_name or ":" in raw_name or ".." in raw_name:
+            raise ValidationError("Uploaded filename must be a plain filename without path segments.")
+
+        parsed = Path(raw_name)
+        suffix = parsed.suffix.lower()
+        stem = parsed.stem.strip()
+        if not stem or stem in (".", ".."):
+            raise ValidationError("Uploaded note file must have a valid filename before its extension.")
+        if stem.lower() in _WINDOWS_RESERVED_STEMS:
+            raise ValidationError(f"Filename '{raw_name}' uses a reserved system name.")
+        if suffix not in ALLOWED_NOTE_UPLOAD_EXTENSIONS:
+            allowed_label = " or ".join(ALLOWED_NOTE_UPLOAD_EXTENSIONS)
+            raise ValidationError(
+                f"Unsupported note file type '{suffix or '(none)'}'. Only {allowed_label} files are allowed."
+            )
+
+        if not isinstance(content, str):
+            raise ValidationError("Uploaded note content must be text.")
+        if "\x00" in content:
+            raise ValidationError("Binary content (null bytes) is not allowed in Markdown/text notes.")
+        if any(ord(ch) < 32 and ch not in ("\t", "\n", "\r", "\x0c") for ch in content):
+            raise ValidationError("File appears to contain binary or unsupported control characters.")
+
+        byte_len = len(content.encode("utf-8"))
+        if byte_len > MAX_NOTE_UPLOAD_BYTES:
+            limit_mb = MAX_NOTE_UPLOAD_BYTES // (1024 * 1024)
+            raise ValidationError(f"Uploaded note file exceeds the {limit_mb} MB limit.")
+        if require_non_empty and not content.strip():
+            raise ValidationError("Uploaded note file cannot be empty or blank.")
+
+        return raw_name
+
+    @staticmethod
+    def _uploaded_note_default_target(raw_filename: str) -> str:
+        """Convert validated .txt/.md upload basename into its destination .md filename."""
+        name = Path(raw_filename.strip()).name
+        if name.lower().endswith(".txt"):
+            return f"{name[:-4]}.md"
+        return name
 
     def resolve_note_path(self, rel_path: str) -> Path:
         cleaned = (rel_path or "").strip().replace("\\", "/").lstrip("/")
@@ -266,7 +334,9 @@ class MarkdownNotesMixin:
             if part in (".", "..") or ":" in part:
                 raise ValidationError(f"Invalid path segment '{part}' in Markdown filename.")
         safe_parts = [slugify_filename(p) for p in parts]
-        if not safe_parts[-1].lower().endswith(".md"):
+        if safe_parts[-1].lower().endswith(".txt"):
+            safe_parts[-1] = f"{safe_parts[-1][:-4]}.md"
+        elif not safe_parts[-1].lower().endswith(".md"):
             safe_parts[-1] = f"{safe_parts[-1]}.md"
         if len(safe_parts) == 1:
             dir_parts = [slugify_filename(d) for d in default_dir_parts]
